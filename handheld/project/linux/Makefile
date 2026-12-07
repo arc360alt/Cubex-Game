@@ -18,6 +18,9 @@ AL_LIBS      := $(shell pkg-config --libs   openal 2>/dev/null || echo "-lopenal
 #         make BUILD=debug  (ASAN+UBSAN)
 BUILD ?= release
 
+# Extra link flags, e.g. EXTRA_LDFLAGS="-static-libstdc++ -static-libgcc" (CI)
+EXTRA_LDFLAGS ?=
+
 ifeq ($(BUILD),release)
   OPT_FLAGS := -O2 -DNDEBUG
   SAN_FLAGS :=
@@ -358,7 +361,7 @@ ALL_OBJECTS := $(OBJECTS)
 all: $(MODULE)
 
 $(MODULE): $(ALL_OBJECTS)
-	$(CXX) $(ALL_OBJECTS) $(LDFLAGS) -o $@
+	$(CXX) $(ALL_OBJECTS) $(LDFLAGS) $(EXTRA_LDFLAGS) -o $@
 
 obj/%.o: $(SRCDIR)/%.cpp
 	@mkdir -p $(@D)

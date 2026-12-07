@@ -35,6 +35,30 @@ public:
 
 class BackendClient {
 public:
+    // A curl handle with the system's CA certificates. Release builds ship
+    // their own libcurl (built on Debian), which looks for certificates where
+    // Debian keeps them; other distros keep them elsewhere.
+    static CURL* newHandle() {
+        CURL* curl = curl_easy_init();
+        if (!curl) return curl;
+        static const char* caFile = findCaFile();
+        if (caFile) curl_easy_setopt(curl, CURLOPT_CAINFO, caFile);
+        return curl;
+    }
+    static const char* findCaFile() {
+        static const char* const paths[] = {
+            "/etc/ssl/certs/ca-certificates.crt",   // Debian, Ubuntu, Arch, Void, Gentoo
+            "/etc/pki/tls/certs/ca-bundle.crt",     // Fedora, RHEL
+            "/etc/ssl/ca-bundle.pem",               // openSUSE
+            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+            "/etc/ssl/cert.pem",                    // Alpine, macOS
+            "/etc/ssl/certs.pem",
+        };
+        for (const char* p : paths)
+            if (access(p, R_OK) == 0) return p;
+        return NULL;
+    }
+
     struct Response {
         std::string body;
         long status = 0;
@@ -42,7 +66,7 @@ public:
 
     static Response post(const std::string& url, const std::string& body) {
         Response res;
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return res;
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
@@ -62,7 +86,7 @@ public:
 
     static Response get(const std::string& url) {
         Response res;
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return res;
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
@@ -79,7 +103,7 @@ public:
     // the token from that header, not from the query string.
     static Response getAuthed(const std::string& url, const std::string& token) {
         Response res;
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return res;
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
@@ -144,7 +168,7 @@ public:
     // username, set cape) need both to actually match and authenticate.
     static Response putAuthed(const std::string& url, const std::string& token, const std::string& body) {
         Response res;
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return res;
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
@@ -209,7 +233,7 @@ public:
     static bool downloadCape(const std::string& baseUrl,
                              const std::string& capeName,
                              const std::string& destPath) {
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return false;
         std::string url = baseUrl + "/api/capes/" + urlEncode(capeName);
         std::ofstream file(destPath, std::ios::binary);
@@ -269,7 +293,7 @@ public:
     static bool uploadSkin(const std::string& baseUrl,
                            const std::string& token,
                            const std::string& filePath) {
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return false;
         std::string url = baseUrl + "/api/skin";
         curl_mime* form = curl_mime_init(curl);
@@ -300,7 +324,7 @@ public:
     static bool downloadSkin(const std::string& baseUrl,
                              const std::string& username,
                              const std::string& destPath) {
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return false;
         std::string url = baseUrl + "/api/skin/" + urlEncode(username);
         std::ofstream file(destPath, std::ios::binary);
@@ -355,7 +379,7 @@ private:
     }
 
     static std::string urlEncode(const std::string& s) {
-        CURL* curl = curl_easy_init();
+        CURL* curl = newHandle();
         if (!curl) return s;
         char* encoded = curl_easy_escape(curl, s.c_str(), (int)s.size());
         std::string result = encoded ? encoded : s;

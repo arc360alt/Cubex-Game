@@ -15,26 +15,61 @@ concurrency:
 
 jobs:
   # ── Linux (x86_64) ────────────────────────────────────────────────────────
+  # Built inside Debian 11 (glibc 2.31) rather than on ubuntu-latest, so the
+  # binary runs on any distro from about 2020 on: glibc only works forwards
+  # (a binary built against a newer glibc refuses to start on an older one),
+  # and glibc itself can't be shipped. Everything else the game links to
+  # (SDL2, libpng, OpenAL, curl and its TLS libraries, ...) is copied into
+  # lib/ next to it, and libstdc++/libgcc are linked in statically.
   linux:
     name: Linux (x86_64)
     runs-on: ubuntu-latest
+    container: debian:bullseye
     steps:
-      - uses: actions/checkout@v4
-
       - name: Install dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libsdl2-dev libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev libcurl4-openssl-dev
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential pkg-config patchelf file \
+            libsdl2-dev libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev libcurl4-openssl-dev
+
+      - uses: actions/checkout@v4
 
       - name: Build
         working-directory: handheld/project/linux
-        run: make BUILD=release -j$(nproc)
+        run: make BUILD=release EXTRA_LDFLAGS="-static-libstdc++ -static-libgcc" -j$(nproc)
 
       - name: Package
         run: |
-          mkdir -p dist/cubex-linux
-          cp handheld/project/linux/minecraftpe dist/cubex-linux/
-          cp -r handheld/data dist/cubex-linux/
+          set -e
+          OUT=dist/cubex-linux
+          mkdir -p $OUT/lib
+          cp handheld/project/linux/minecraftpe $OUT/
+          cp -r handheld/data $OUT/
+
+          # Bundle every shared library the game loads, except the ones that
+          # must come from the user's own system: glibc, the OpenGL driver
+          # libraries (they have to match the GPU driver), and the display and
+          # sound server libraries those drivers and SDL talk to.
+          SKIP='^(linux-vdso|ld-linux.*|libc|libm|libdl|librt|libpthread|libresolv|libutil|libnsl|libanl|libmvec|libGL|libGLX|libGLdispatch|libEGL|libOpenGL|libdrm|libgbm|libstdc\+\+|libgcc_s|libX11|libX11-xcb|libxcb.*|libwayland-.*|libxkbcommon|libasound|libpulse.*|libdbus-1)\.so'
+          ldd $OUT/minecraftpe | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' | while read -r lib; do
+            name=$(basename "$lib")
+            if echo "$name" | grep -Eq "$SKIP"; then continue; fi
+            cp -L "$lib" $OUT/lib/
+          done
+
+          # Find them there: the game looks in ./lib next to itself (DT_RPATH,
+          # unlike RUNPATH, also covers libraries loaded by other libraries),
+          # and each bundled library looks next to itself.
+          patchelf --force-rpath --set-rpath '$ORIGIN/lib' $OUT/minecraftpe
+          for f in $OUT/lib/*.so*; do patchelf --force-rpath --set-rpath '$ORIGIN' "$f"; done
+
+          echo "Bundled libraries:"; ls $OUT/lib
+          echo "Remaining system dependencies:"
+          ldd $OUT/minecraftpe | grep -v "$PWD/$OUT/lib" || true
+          # the newest glibc symbol version it needs
+          objdump -T $OUT/minecraftpe $OUT/lib/*.so* | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
           tar -C dist -czf cubex-linux-x86_64.tar.gz cubex-linux
 
       - uses: actions/upload-artifact@v4
