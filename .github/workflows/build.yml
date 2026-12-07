@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   # ── Linux (x86_64) ────────────────────────────────────────────────────────
-  # Built inside Debian 11 (glibc 2.31) rather than on ubuntu-latest, so the
-  # binary runs on any distro from about 2020 on: glibc only works forwards
+  # Built inside Debian 12 (glibc 2.36) rather than on ubuntu-latest, so the
+  # binary runs on any distro from about 2022 on: glibc only works forwards
   # (a binary built against a newer glibc refuses to start on an older one),
   # and glibc itself can't be shipped. Everything else the game links to
   # (SDL2, libpng, OpenAL, curl and its TLS libraries, ...) is copied into
@@ -24,7 +24,7 @@ jobs:
   linux:
     name: Linux (x86_64)
     runs-on: ubuntu-latest
-    container: debian:bullseye
+    container: debian:bookworm
     steps:
       - name: Install dependencies
         run: |
