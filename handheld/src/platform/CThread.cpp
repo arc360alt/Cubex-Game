@@ -13,7 +13,7 @@
 
 	CThread::CThread( pthread_fn threadFunc, void* threadParam )
 	{
-	#ifdef WIN32
+	#if defined(WIN32) && !defined(POSIX)
 		mp_threadFunc = (LPTHREAD_START_ROUTINE) threadFunc;
 		
 		m_threadHandle = CreateThread(
@@ -52,7 +52,7 @@
 	
 	void CThread::sleep( const unsigned int millis )
 	{
-		#ifdef WIN32
+		#if defined(WIN32) && !defined(POSIX)
 			Sleep( millis );
 		#endif
 		#if defined(LINUX) || defined(ANDROID) || defined(__APPLE__) || defined(POSIX)
@@ -62,7 +62,7 @@
 
 	CThread::~CThread()
 	{
-	#ifdef WIN32
+	#if defined(WIN32) && !defined(POSIX)
 		TerminateThread(m_threadHandle, 0);
 	#endif
 	#if defined(LINUX) || defined(ANDROID) || defined(__APPLE__) || defined(POSIX)

@@ -459,7 +459,7 @@ void JoinGameScreen::render( int xm, int ym, float a )
 	}
 
 	bool hasNetwork = minecraft->platform()->isNetworkEnabled(true);
-#ifdef WIN32
+#if defined(WIN32) && !defined(LINUX)
 	hasNetwork = hasNetwork && !GetAsyncKeyState(VK_TAB);
 #endif
 

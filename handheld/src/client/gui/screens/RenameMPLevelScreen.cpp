@@ -25,7 +25,7 @@ void RenameMPLevelScreen::render(int xm, int ym, float a)
 {
 	renderBackground();
 
-	#ifdef WIN32
+	#if defined(WIN32) && !defined(LINUX)
 		minecraft->getLevelSource()->renameLevel(_levelId, "Save?Level");
 		minecraft->screenChooser.setScreen(SCREEN_STARTMENU);
 	#else

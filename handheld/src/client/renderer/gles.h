@@ -142,6 +142,10 @@
     #ifndef USE_VBO
     #define USE_VBO
     #endif
+    #undef glFogx
+    #undef glOrthof
+    #undef glClearDepthf
+    #undef glDepthRangef
     #define glFogx(a,b)             glFogi(a,b)
     #define glOrthof(a,b,c,d,e,f)   glOrtho(a,b,c,d,e,f)
     #define glClearDepthf(x)        glClearDepth(x)
@@ -444,7 +448,7 @@ int glhUnProjectf(	float winx, float winy, float winz,
 //
 // Extensions
 //
-#ifdef WIN32
+#if defined(WIN32) && !defined(LINUX)
 	#define glGetProcAddress(a) wglGetProcAddress(a)
 #else
 	#define glGetProcAddress(a) ((void*)(0))

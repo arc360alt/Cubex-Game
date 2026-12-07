@@ -65,7 +65,9 @@ LDFLAGS := \
 # (BackendClient, which needs curl) is left out, as it is on Android.
 ifeq ($(OS),Windows_NT)
   MODULE := minecraftpe.exe
-  CFLAGS += -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_USE_MATH_DEFINES
+  # WIN32 is defined up front: zlib's zconf.h defines it as soon as it's
+  # included, and the code must see the same value in every file.
+  CFLAGS += -DWIN32 -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_USE_MATH_DEFINES
   LDFLAGS := \
 	$(SDL2_LIBS) \
 	$(PNG_LIBS) \
@@ -77,6 +79,8 @@ ifeq ($(OS),Windows_NT)
 	-lws2_32 \
 	-liphlpapi \
 	-lwinmm \
+	-lshell32 \
+	-lgdi32 \
 	-static-libgcc \
 	-static-libstdc++
 endif

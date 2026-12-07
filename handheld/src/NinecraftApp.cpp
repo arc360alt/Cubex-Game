@@ -160,7 +160,7 @@ void NinecraftApp::update()
         restartServer();
     }
 
-#ifndef WIN32
+#if !(defined(WIN32) && !defined(LINUX))
 	updateStats();
 #endif
 }

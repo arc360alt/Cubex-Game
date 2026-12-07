@@ -821,7 +821,7 @@ void Minecraft::tickInput() {
 					if (slot >= 0 && slot < gui.getNumSlots()-1)
 						player->inventory->selectSlot(slot);
 
-					#if defined(WIN32)
+					#if defined(WIN32) && !defined(LINUX)
 						if (digit >= 1 && GetAsyncKeyState(VK_CONTROL) < 0) {
 							// Set adventure settings here!
 							AdventureSettingsPacket p(level->adventureSettings);
@@ -867,7 +867,7 @@ void Minecraft::tickInput() {
 					continue;
 				}
 			#endif
-			#if defined(WIN32)
+			#if defined(WIN32) && !defined(LINUX)
 				if (key == Keyboard::KEY_F) {
 					if (level && isCreativeMode() && !isOnlineClient()) {
 						options.isFlying = !options.isFlying;
@@ -1001,7 +1001,7 @@ void Minecraft::tickInput() {
 				}
 			#endif
 		}
-		#ifdef WIN32
+		#if defined(WIN32) && !defined(LINUX)
 			if (key == Keyboard::KEY_M) {
 				for (int i = 0; i < 5 * SharedConstants::TicksPerSecond; ++i)
 					level->tick();

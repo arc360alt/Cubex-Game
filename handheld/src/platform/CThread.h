@@ -7,7 +7,7 @@
 #ifndef _OX_CORE_CTHREAD_H_
 #define _OX_CORE_CTHREAD_H_
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(POSIX)
 	#include <windows.h>
 #endif
 
@@ -33,7 +33,7 @@ typedef void *( * pthread_fn )( void * );
 		static void sleep( const unsigned int millis );
 	
 	private:
-	#ifdef WIN32
+	#if defined(WIN32) && !defined(POSIX)
 		LPTHREAD_START_ROUTINE		mp_threadFunc;
 		DWORD						m_threadID;
 		HANDLE						m_threadHandle;
