@@ -381,7 +381,7 @@ int main(int argc, char** argv) {
     // Change working directory to the binary's location so relative asset
     // paths like "data/images/" resolve correctly.
     std::string binPath = argv[0];
-    size_t slash = binPath.rfind('/');
+    size_t slash = binPath.find_last_of("/\\");
     if (slash != std::string::npos) {
         binPath = binPath.substr(0, slash);
         chdir(binPath.c_str());
@@ -419,10 +419,16 @@ int main(int argc, char** argv) {
     if (xdgData) {
         storagePath = std::string(xdgData) + "/minecraft/";
     } else {
+#ifdef _WIN32
+        // Windows: %APPDATA%\.cubex
+        const char* appData = getenv("APPDATA");
+        storagePath = appData ? std::string(appData) + "/.cubex/" : ".minecraft/";
+#else
         const char* home = getenv("HOME");
         storagePath = home
             ? std::string(home) + "/.local/share/minecraft/"
             : ".minecraft/";
+#endif
     }
     app->externalStoragePath      = storagePath;
     app->externalCacheStoragePath = storagePath;

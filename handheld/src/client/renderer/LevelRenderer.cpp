@@ -1248,7 +1248,7 @@ std::string LevelRenderer::gatherStats1() {
 //    IntBuffer resultBuffer = MemoryTracker.createIntBuffer(64);
 
 void LevelRenderer::renderSky(float alpha) {
-    if (mc->level->dimension->foggy) return;
+    if (mc->level->dimension->hasCeiling) return; // nether and end: no sky
 
     glDisable2(GL_TEXTURE_2D);
 	Vec3 sc = level->getSkyColor(mc->cameraTargetPlayer, alpha);
@@ -1279,6 +1279,7 @@ void LevelRenderer::renderSky(float alpha) {
 }
 
 void LevelRenderer::renderClouds( float alpha ) {
+	if (mc->level->dimension->hasCeiling) return; // no clouds in the nether or the end
 	//if (!mc->level->dimension->isNaturalDimension()) return;
 	glEnable2(GL_TEXTURE_2D);
 	glDisable(GL_CULL_FACE);

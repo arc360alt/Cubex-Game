@@ -57,6 +57,30 @@ LDFLAGS := \
 	-lcurl \
 	$(SAN_FLAGS)
 
+# ── Windows (MSYS2 / MinGW-w64) ───────────────────────────────────────────────
+# The same SDL2 build works on Windows when run from an MSYS2 UCRT64 shell:
+#   pacman -S make mingw-w64-ucrt-x86_64-{gcc,pkgconf,SDL2,libpng,zlib,openal,glew}
+#   make -j$(nproc)
+# OpenGL past 1.1 comes through GLEW there, and the account/skin server client
+# (BackendClient, which needs curl) is left out, as it is on Android.
+ifeq ($(OS),Windows_NT)
+  MODULE := minecraftpe.exe
+  CFLAGS += -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_USE_MATH_DEFINES
+  LDFLAGS := \
+	$(SDL2_LIBS) \
+	$(PNG_LIBS) \
+	$(AL_LIBS) \
+	-lglew32 \
+	-lopengl32 \
+	-lpthread \
+	-lz \
+	-lws2_32 \
+	-liphlpapi \
+	-lwinmm \
+	-static-libgcc \
+	-static-libstdc++
+endif
+
 # ── Game source files ─────────────────────────────────────────────────────────
 GAME_SOURCES := \
 	$(SRCDIR)/main.cpp \

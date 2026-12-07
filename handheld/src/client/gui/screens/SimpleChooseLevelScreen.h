@@ -5,6 +5,8 @@
 #include "../components/Button.h"
 #include "../components/TextBox.h"
 
+// "Create New World": world name, seed, game mode and world type on one
+// screen, like Java Edition.
 class SimpleChooseLevelScreen: public ChooseLevelScreen
 {
 public:
@@ -21,27 +23,24 @@ public:
 	bool handleBackEvent(bool isDown);
 
 private:
-	// Header / nav
 	Touch::THeader* bTitle;
 	Touch::TButton* bBack;
-	Touch::TButton* bNameContinue;
-
-	// Step 1: game mode
-	Touch::TButton* bCreative;
-	Touch::TButton* bSurvival;
-
-	// Step 2: world type
-	Touch::TButton* bOldWorld;
-	Touch::TButton* bInfiniteWorld;
+	Touch::TButton* bGameMode;  // toggles Survival / Creative
+	Touch::TButton* bWorldType; // toggles Infinite / Old
+	Touch::TButton* bCreate;
+	Touch::TButton* bCancel;
 	TextBox* tbWorldName;
 	TextBox* tbSeed;
 
 	bool hasChosen;
-	int step; // 0: name, 1: game mode, 2: world type
-	int chosenGameType; // -1 until chosen
+	int gameType;
+	int worldType;
 
 	std::string levelName;
-	std::string seedText;
+
+	void updateToggleLabels();
+	void createWorld();
+	void focusBox(TextBox* box);
 
 	void mouseClicked(int x, int y, int button) override;
 };

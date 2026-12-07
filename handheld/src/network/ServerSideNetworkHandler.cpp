@@ -2,6 +2,7 @@
 #include "ServerSideNetworkHandler.h"
 #include "../world/level/Level.h"
 #include "../world/level/storage/LevelStorage.h"
+#include "../world/level/chunk/ChunkSource.h"
 #include "../world/entity/player/Player.h"
 #include "../world/entity/player/Inventory.h"
 #include "../world/Container.h"
@@ -27,6 +28,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <sstream>
 
@@ -213,7 +215,7 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 	const bool canBootstrapOps = (command == "op") && noOperatorsConfigured;
 
 	if (command == "help") {
-		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode");
+		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /findnearestvillage, /findneareststronghold, /findnearestfortress");
 		return true;
 	}
 
@@ -308,6 +310,43 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 		minecraft->setIsCreativeMode(isCreative);
 		player->displayClientMessage(isCreative ? "Set own game mode to Creative" : "Set own game mode to Survival");
 		broadcastChatMessage(isCreative ? "[Server] Game mode set to Creative." : "[Server] Game mode set to Survival.");
+		return true;
+	}
+
+	if (command == "findneareststronghold" || command == "findnearestfortress") {
+		bool fortress = command == "findnearestfortress";
+		const char* what = fortress ? "fortress" : "stronghold";
+		ChunkSource* chunkSource = level->getChunkSource();
+		int sx = 0, sy = 0, sz = 0;
+		const int searchRadius = fortress ? 5000 : 100000;
+		if (!chunkSource || !chunkSource->findNearestStructure(
+				fortress ? ChunkSource::STRUCTURE_FORTRESS : ChunkSource::STRUCTURE_STRONGHOLD,
+				(int)player->x, (int)player->z, searchRadius, sx, sy, sz)) {
+			player->displayClientMessage(fortress ? "No fortress found (fortresses are in the nether)."
+			                                      : "No stronghold found (strongholds are in infinite overworlds).");
+			return true;
+		}
+		const float ddx = (float)sx - player->x, ddz = (float)sz - player->z;
+		const int distance = (int)std::sqrt(ddx * ddx + ddz * ddz);
+		std::stringstream msg;
+		msg << "Nearest " << what << ": " << sx << " " << (sy + 1) << " " << sz << " (" << distance << " blocks away)";
+		player->displayClientMessage(msg.str());
+		return true;
+	}
+
+	if (command == "findnearestvillage") {
+		ChunkSource* chunkSource = level->getChunkSource();
+		int vx = 0, vy = 0, vz = 0;
+		const int searchRadius = 10000;
+		if (!chunkSource || !chunkSource->findNearestVillage((int)player->x, (int)player->z, searchRadius, vx, vy, vz)) {
+			player->displayClientMessage("No village found within 10000 blocks.");
+			return true;
+		}
+		const float ddx = (float)vx - player->x, ddz = (float)vz - player->z;
+		const int distance = (int)std::sqrt(ddx * ddx + ddz * ddz);
+		std::stringstream msg;
+		msg << "Nearest village: " << vx << " " << (vy + 1) << " " << vz << " (" << distance << " blocks away)";
+		player->displayClientMessage(msg.str());
 		return true;
 	}
 

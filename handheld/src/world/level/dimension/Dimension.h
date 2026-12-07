@@ -13,6 +13,8 @@ class Dimension
 {
 public:
 	static const int NORMAL = 0;
+	static const int NETHER = -1;
+	static const int END = 1;
 	static const int NORMAL_DAYCYCLE = 10;
 
 	Dimension();

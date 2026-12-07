@@ -8,6 +8,7 @@
 #include "../../../world/level/tile/entity/TileEntity.h"
 #include "SignRenderer.h"
 #include "LanternRenderer.h"
+#include "EndCrystalRenderer.h"
 
 /*static*/
 TileEntityRenderDispatcher* TileEntityRenderDispatcher::instance = 0;
@@ -64,7 +65,9 @@ void TileEntityRenderDispatcher::prepare( Level* level, Textures* textures, Font
 
 void TileEntityRenderDispatcher::render( TileEntity* e, float a )
 {
-	if (e->distanceToSqr(xPlayer, yPlayer, zPlayer) < 64 * 64) {
+	// end crystals are seen from across the island
+	const float maxDist = e->rendererId == TR_ENDCRYSTAL_RENDERER ? 192.0f : 64.0f;
+	if (e->distanceToSqr(xPlayer, yPlayer, zPlayer) < maxDist * maxDist) {
 		float br = level->getBrightness(e->x, e->y, e->z);
 		glColor4f(br, br, br, 1);
 		render(e, e->x - xOff, e->y - yOff, e->z - zOff, a);
@@ -126,6 +129,7 @@ TileEntityRenderDispatcher::TileEntityRenderDispatcher()
 	_renderers.insert(std::make_pair(TR_CHEST_RENDERER, new ChestRenderer()));
     _renderers.insert(std::make_pair(TR_SIGN_RENDERER, new SignRenderer()));
     _renderers.insert(std::make_pair(TR_LANTERN_RENDERER, new LanternRenderer()));
+    _renderers.insert(std::make_pair(TR_ENDCRYSTAL_RENDERER, new EndCrystalRenderer()));
 
 	for (RendererCIterator cit = _renderers.begin(); cit != _renderers.end(); ++cit)
 		cit->second->init(this);

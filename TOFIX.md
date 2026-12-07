@@ -1,7 +1,9 @@
 - Make inventory navigation better on PC, and make alot of the UI better on PC too
 - Switching from creative to survival does not remove extra inventory slots
 - Fix hunger system being completly broken
-- Fix the sky flickering when jumping
 - Make passive mobs spawn more frequently to fix hunger problems < Increase more
 - Upgrade the lighting and visuals to make the game look better
-- Make sure the new crafting table features work properly before commiting.
+- No blaze sounds: the game doesn't have any, so blazes reuse the bow, hurt and explode sounds.
+- Empty spawner cage: the spawner is a plain cage with no spinning mob inside.
+- Fireballs don't light blocks: fire is still disabled in this engine.
+- Single player only: pearls, eyes and blazes have no multiplayer networking.

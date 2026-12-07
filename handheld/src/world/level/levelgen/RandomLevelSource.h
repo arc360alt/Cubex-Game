@@ -6,6 +6,8 @@
 class Biome;
 class Level;
 class LevelChunk;
+class VillageGenerator;
+class StrongholdGenerator;
 
 #if 1 || USE_MAP
 	#include <map>
@@ -51,6 +53,14 @@ public:
 
     bool tick();
 
+	// Generate the raw (undecorated) terrain of a chunk without creating or
+	// caching the chunk, and return the top block height of each column
+	// (index x * 16 + z) plus whether that column's top is water.
+	void sampleRawSurface(int cx, int cz, unsigned char* heights, unsigned char* water);
+
+	bool findNearestVillage(int x, int z, int maxDistance, int& vx, int& vy, int& vz);
+	bool findNearestStructure(int kind, int x, int z, int maxDistance, int& sx, int& sy, int& sz);
+
     Biome::MobList getMobsAt(const MobCategory& mobCategory, int x, int y, int z);
 
 	bool shouldSave();
@@ -81,6 +91,8 @@ private:
 
 	Level* level;
 	bool spawnMobs;
+	VillageGenerator* villages;
+	StrongholdGenerator* strongholds;
 
 	float* buffer;
     float sandBuffer[16 * 16];

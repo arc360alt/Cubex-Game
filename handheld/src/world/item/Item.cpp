@@ -2,6 +2,8 @@
 #include "ItemCategory.h"
 #include "../level/tile/Tile.h"
 #include "ItemInstance.h"
+#include "EnderpearlItem.h"
+#include "EnderEyeItem.h"
 
 const std::string Item::ICON_DESCRIPTION_PREFIX("item.");
 Random Item::random;
@@ -152,6 +154,10 @@ Item* Item::chicken_cooked = NULL;
 
 Item* Item::netherbrick = NULL;
 Item* Item::netherQuartz = NULL;
+Item* Item::blazeRod = NULL;
+Item* Item::blazePowder = NULL;
+Item* Item::enderPearl = NULL;
+Item* Item::eyeOfEnder = NULL;
 
 //Item* Item::record_01 = NULL;
 //Item* Item::record_02 = NULL;
@@ -294,6 +300,10 @@ void Item::initItems() {
 
 	Item::netherbrick = (new Item(149))->setIcon(5, 9)->setDescriptionId("netherbrickItem")->setCategory(ItemCategory::Structures);
 	Item::netherQuartz = (new Item(150))->setIcon(5, 10)->setDescriptionId("netherquartz")->setCategory(ItemCategory::Mechanisms);
+	Item::blazeRod     = (new Item(113))->setIcon(0, 12)->handEquipped()->setDescriptionId("blazeRod")->setCategory(ItemCategory::Mechanisms);
+	Item::enderPearl   = (new EnderpearlItem(114))->setIcon(2, 12)->setDescriptionId("enderPearl")->setCategory(ItemCategory::Mechanisms);
+	Item::blazePowder  = (new Item(121))->setIcon(1, 12)->setDescriptionId("blazePowder")->setCategory(ItemCategory::Mechanisms);
+	Item::eyeOfEnder   = (new EnderEyeItem(125))->setIcon(3, 12)->setDescriptionId("eyeOfEnder")->setCategory(ItemCategory::Mechanisms);
 
 	//Item::record_01 = (new RecordingItem(2000, "13"))->setIcon(0, 15)->setCategory(ItemCategory::Decorations)->setDescriptionId("record");
 	//Item::record_02 = (new RecordingItem(2001, "cat"))->setIcon(1, 15)->setCategory(ItemCategory::Decorations)->setDescriptionId("record");

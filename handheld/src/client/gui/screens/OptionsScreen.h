@@ -23,6 +23,7 @@ public:
 	void removed();
 	void selectCategory(int index);
 	void keyPressed(int key);
+	void close();
 
 	virtual void mouseClicked( int x, int y, int buttonNum );
 	virtual void mouseReleased( int x, int y, int buttonNum );

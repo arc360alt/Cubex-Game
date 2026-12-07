@@ -74,6 +74,9 @@ public:
     }
 
     void onPlace(Level* level, int x, int y, int z) {
+        // Structures placed during world generation (villages) already set the
+        // right facing, and the wall may be in a chunk that isn't decorated yet.
+        if (level->isGeneratingTerrain && level->getData(x, y, z) != 0) return;
         if (level->isSolidBlockingTile(x - 1, y, z)) {
             level->setData(x, y, z, 1);
         } else if (level->isSolidBlockingTile(x + 1, y, z)) {

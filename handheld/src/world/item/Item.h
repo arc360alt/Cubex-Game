@@ -202,6 +202,10 @@ public:
 
 	static Item* netherbrick;
 	static Item* netherQuartz;
+	static Item* blazeRod;
+	static Item* blazePowder;
+	static Item* enderPearl;
+	static Item* eyeOfEnder;
 
     static Item* record_01;
     static Item* record_02;

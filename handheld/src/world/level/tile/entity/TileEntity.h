@@ -21,6 +21,8 @@ public:
 	static const int NetherReactor = 3;
 	static const int Sign = 4;
 	static const int Lantern = 5;
+	static const int MobSpawner = 6;
+	static const int EndCrystal = 7;
 };
 
 class TileEntityFactory {

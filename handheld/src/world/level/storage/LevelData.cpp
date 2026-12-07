@@ -175,6 +175,7 @@ void LevelData::setTagData( CompoundTag* tag, CompoundTag* playerTag )
 	tag->putInt("StorageVersion", storageVersion);
 	tag->putInt("Platform", 2);
 	tag->putInt("WorldType", worldType);
+	tag->putInt("Dimension", dimension); // 0 = overworld, -1 = nether
 
 	if (playerTag != NULL) {
 		tag->putCompound("Player", playerTag);
@@ -195,6 +196,7 @@ void LevelData::getTagData( const CompoundTag* tag )
 	levelName = tag->getString("LevelName");
 	storageVersion = tag->getInt("StorageVersion");
 	worldType = tag->getInt("WorldType"); // 0 if missing (old worlds default to Old)
+	dimension = tag->getInt("Dimension"); // 0 (overworld) if missing
 
 	spawnMobs = (gameType != GameType::Creative);
 

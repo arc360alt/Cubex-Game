@@ -25,6 +25,8 @@
 #include "SheepRenderer.h"
 #include "ArrowRenderer.h"
 #include "PaintingRenderer.h"
+#include "../../model/BlazeModel.h"
+#include "DragonRenderer.h"
 
 
 /*static*/
@@ -55,6 +57,11 @@ EntityRenderDispatcher::EntityRenderDispatcher()
 	assign( ER_THROWNEGG_RENDERER,  new ItemSpriteRenderer(Item::egg->getIcon(0)));
 	assign( ER_SNOWBALL_RENDERER,   new ItemSpriteRenderer(Item::snowBall->getIcon(0)));
 	assign( ER_PAINTING_RENDERER,   new PaintingRenderer());
+	assign( ER_BLAZE_RENDERER,      new MobRenderer(new BlazeModel(), 0.5f));
+	assign( ER_ENDERDRAGON_RENDERER, new DragonRenderer());
+	assign( ER_SMALLFIREBALL_RENDERER, new ItemSpriteRenderer(4 + 12 * 16));
+	assign( ER_ENDERPEARL_RENDERER, new ItemSpriteRenderer(Item::enderPearl->getIcon(0)));
+	assign( ER_EYEOFENDER_RENDERER, new ItemSpriteRenderer(Item::eyeOfEnder->getIcon(0)));
 	assign( ER_FALLINGTILE_RENDERER,new FallingTileRenderer());
 
 	for (RendererIterator it = _renderers.begin(); it != _renderers.end(); ++it) {

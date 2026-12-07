@@ -255,6 +255,13 @@ public:
 	void saveGame();
 	void loadEntities();
 
+	// Switch this level to another dimension (Dimension::NORMAL or
+	// Dimension::NETHER) in place: saves the current dimension, drops its
+	// chunks, entities and tile entities, then loads the other one. Players
+	// stay in the level; the caller positions them. Renderers must be
+	// detached from the level while this runs.
+	void changeDimension(int dimensionId);
+
 	void addParticle(const std::string& id, float x, float y, float z, float xd, float yd, float zd, int data = 0);
 	void addParticle(ParticleType::Id id, float x, float y, float z, float xd, float yd, float zd, int data = 0);
 	void playSound(Entity* entity, const std::string& name, float volume, float pitch);

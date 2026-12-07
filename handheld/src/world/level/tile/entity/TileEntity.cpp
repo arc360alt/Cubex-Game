@@ -10,6 +10,8 @@ TileEntity::MapTypeId TileEntity::classIdMap;
 #include "../../../../nbt/CompoundTag.h"
 #include "SignTileEntity.h"
 #include "LanternTileEntity.h"
+#include "MobSpawnerTileEntity.h"
+#include "EndCrystalTileEntity.h"
 
 int TileEntity::_runningId = 0;
 
@@ -24,6 +26,8 @@ TileEntity* TileEntityFactory::createTileEntity( int type )
     case TileEntityType::Sign:		return new SignTileEntity();
     case TileEntityType::NetherReactor:	return new NetherReactorTileEntity();
     case TileEntityType::Lantern:	return new LanternTileEntity();
+    case TileEntityType::MobSpawner:	return new MobSpawnerTileEntity();
+    case TileEntityType::EndCrystal:	return new EndCrystalTileEntity();
 	default:
 		LOGE("Can't find TileEntity of type: %d\n", type);
 		return NULL;
@@ -44,7 +48,8 @@ void TileEntity::initTileEntities()
 	//         setId(DispenserTileEntity.class, "Trap");
 	setId(TileEntityType::Sign, "Sign");
 	setId(TileEntityType::Lantern, "Lantern");
-	//         setId(MobSpawnerTileEntity.class, "MobSpawner");
+	setId(TileEntityType::MobSpawner, "MobSpawner");
+	setId(TileEntityType::EndCrystal, "EndCrystal");
 	//         setId(MusicTileEntity.class, "Music");
 	//         setId(PistonPieceEntity.class, "Piston");
 	//         setId(BrewingStandTileEntity.class, "Cauldron");

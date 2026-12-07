@@ -6,6 +6,9 @@
 #include "projectile/Arrow.h"
 #include "projectile/ThrownEgg.h"
 #include "projectile/Snowball.h"
+#include "projectile/SmallFireball.h"
+#include "projectile/ThrownEnderpearl.h"
+#include "projectile/EyeOfEnderSignal.h"
 #include "Painting.h"
 #include "item/FallingTile.h"
 
@@ -18,6 +21,9 @@ Entity* EntityFactory::CreateEntity( int typeId, Level* level )
 		case EntityTypes::IdArrow:      return new Arrow(level);
         case EntityTypes::IdThrownEgg:  return new ThrownEgg(level);
         case EntityTypes::IdSnowball:   return new Snowball(level);
+        case EntityTypes::IdSmallFireball:    return new SmallFireball(level);
+        case EntityTypes::IdThrownEnderpearl: return new ThrownEnderpearl(level);
+        case EntityTypes::IdEyeOfEnderSignal: return new EyeOfEnderSignal(level);
 		case EntityTypes::IdPainting:   return new Painting(level);
 	}
 	return NULL;

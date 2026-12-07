@@ -1878,7 +1878,17 @@ bool Level::updateLights() {
     _maxRecurse++;
     //try {
         int max = 1000;
+        // keep light work from eating the frame: stop after ~4 ms and carry on next frame
+        const float deadline = getTimeS() + 0.004f;
+        int sinceCheck = 0;
         while (true) {
+            if (++sinceCheck >= 8) {
+                sinceCheck = 0;
+                if (getTimeS() > deadline) {
+                    _maxRecurse--;
+                    return true;
+                }
+            }
             _lightUpdatesMutex.Lock();
             if (_lightUpdates.empty()) {
                 _lightUpdatesMutex.Unlock();
@@ -2285,6 +2295,55 @@ void Level::saveGame()
 		levelStorage->saveGame(this);
 		saveLevelData();
 	}
+}
+
+void Level::changeDimension(int dimensionId)
+{
+	// save everything belonging to the dimension we're leaving
+	if (_chunkSource) _chunkSource->saveAll(false);
+	saveGame();
+
+	// drop its entities (players stay)
+	EntityList kept;
+	for (unsigned int i = 0; i < entities.size(); ++i) {
+		Entity* e = entities[i];
+		if (e->isPlayer()) {
+			e->inChunk = false;
+			kept.push_back(e);
+			continue;
+		}
+		entityIdLookup.erase(e->entityId);
+		entityRemoved(e);
+		delete e;
+	}
+	entities = kept;
+
+	// and its tile entities
+	std::set<TileEntity*> allTileEntities(tileEntities.begin(), tileEntities.end());
+	allTileEntities.insert(pendingTileEntities.begin(), pendingTileEntities.end());
+	for (std::set<TileEntity*>::iterator it = allTileEntities.begin(); it != allTileEntities.end(); ++it)
+		delete *it;
+	tileEntities.clear();
+	pendingTileEntities.clear();
+
+	// scheduled ticks and light updates refer to the old blocks
+	_tickNextTickSet.clear();
+	_lightUpdatesMutex.Lock();
+	_lightUpdates.clear();
+	_lightUpdatesMutex.Unlock();
+
+	delete _chunkSource;
+	_chunkSource = NULL;
+	delete dimension;
+
+	levelData.setDimension((dimensionId == Dimension::NETHER || dimensionId == Dimension::END) ? dimensionId : Dimension::NORMAL);
+	dimension = DimensionFactory::createDefaultDimension(&levelData);
+	dimension->init(this);
+	_chunkSource = createChunkSource(); // also points storage at the new dimension's folder
+
+	loadEntities();
+	updateSkyBrightness();
+	saveLevelData();
 }
 
 void Level::loadEntities()

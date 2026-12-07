@@ -1,3 +1,4 @@
+#pragma once
 //package net.minecraft.world.entity;
 
 #include "../../platform/log.h"

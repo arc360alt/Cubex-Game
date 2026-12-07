@@ -1,4 +1,5 @@
 #include "TileInclude.h"
+#include "PortalTile.h"
 #include "../Level.h"
 #include "../../entity/player/Player.h"
 #include "../../entity/item/ItemEntity.h"
@@ -22,6 +23,11 @@
 #include "../../item/StoneSlabTileItem.h"
 #include "../../item/SaplingTileItem.h"
 #include "../../item/ItemCategory.h"
+#include "MobSpawnerTile.h"
+#include "EndPortalFrameTile.h"
+#include "EndPortalTile.h"
+#include "EndCrystalTile.h"
+#include "DragonEggTile.h"
 
 const int Tile::RENDERLAYER_OPAQUE          = 0;
 const int Tile::RENDERLAYER_ALPHATEST       = 1;
@@ -92,6 +98,7 @@ Tile* Tile::emeraldOre  = NULL;
 Tile* Tile::redStoneOre = NULL;
 Tile* Tile::redStoneOre_lit = NULL;
 Tile* Tile::goldOre     = NULL;
+Tile* Tile::quartzOre   = NULL;
 Tile* Tile::ironOre     = NULL;
 Tile* Tile::coalOre     = NULL;
 Tile* Tile::lapisOre    = NULL;
@@ -119,6 +126,7 @@ Tile* Tile::furnace     = NULL;
 Tile* Tile::furnace_lit = NULL;
 Tile* Tile::chest		= NULL;
 Tile* Tile::lightGem    = NULL;
+Tile* Tile::portalTile  = NULL;
 Tile* Tile::stairs_wood = NULL;
 Tile* Tile::stairs_stone= NULL;
 Tile* Tile::stairs_brick= NULL;
@@ -150,6 +158,13 @@ Tile* Tile::glowingObsidian = NULL;
 
 Tile* Tile::stairs_stoneBrickSmooth   = NULL;
 Tile* Tile::netherBrick   = NULL;
+Tile* Tile::netherFence   = NULL;
+Tile* Tile::mobSpawner    = NULL;
+Tile* Tile::endPortalFrame = NULL;
+Tile* Tile::endPortal     = NULL;
+Tile* Tile::endStone      = NULL;
+Tile* Tile::dragonEgg     = NULL;
+Tile* Tile::endCrystal    = NULL;
 Tile* Tile::netherrack   = NULL;
 Tile* Tile::stairs_netherBricks   = NULL;
 Tile* Tile::stairs_sandStone   = NULL;
@@ -253,6 +268,9 @@ void Tile::initTiles() {
 	//hellSand = (new HellSandTile(88, 8 + 6 * 16, Material::sand))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_SAND)->setDescriptionId("hellsand");
 
 	lightGem	= (new LightGemTile(89, 9 + 16 * 6, Material::glass))->init()->setDestroyTime(0.3f)->setCategory(ItemCategory::Structures)->setSoundType(SOUND_GLASS)->setLightEmission(1.0f)->setDescriptionId("lightgem");
+	// nether portal: no category, so it stays out of the creative inventory
+	portalTile = (new PortalTile(90))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setLightEmission(0.75f)->setSoundType(SOUND_GLASS)->setDescriptionId("portal");
+	quartzOre = (new OreTile(153, 5 + 11 * 16))->init()->setDestroyTime(3.0f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("netherquartz");
 	invisible_bedrock = (new InvisibleTile(95, 0, Material::stone))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setCategory(ItemCategory::Structures);//->setSoundType(SOUND_SILENT);
 	trapdoor = (new TrapDoorTile(96, Material::wood))->init()->setDestroyTime(3.0f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Structures)->setDescriptionId("trapdoor");//->sendTileData();
 
@@ -266,6 +284,15 @@ void Tile::initTiles() {
 
 	stairs_stoneBrickSmooth = (new StairTile(109, Tile::stoneBrickSmooth))->init()->setCategory(ItemCategory::Structures)->setDescriptionId("stairsStoneBrickSmooth");//->sendTileData();
 	netherBrick    = (new Tile(112, 0 + 14 * 16, Material::stone))->init()->setDestroyTime(2.0f)->setExplodeable(10)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("netherBrick");
+	netherFence    = (new FenceTile(113, 0 + 14 * 16, Material::stone))->init()->setDestroyTime(2.0f)->setExplodeable(10)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("netherFence");
+	mobSpawner     = (new MobSpawnerTile(52))->init()->setDestroyTime(5.0f)->setSoundType(SOUND_METAL)->setDescriptionId("mobSpawner");
+	// the End (textures: frame 158/159/175 + eye-filled top 184, portal 185, end stone 175, egg 167)
+	endPortalFrame = (new EndPortalFrameTile(120))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setLightEmission(1 / 16.0f)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("endPortalFrame");
+	endPortal      = (new EndPortalTile(119))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setLightEmission(1.0f)->setSoundType(SOUND_STONE)->setDescriptionId("endPortal");
+	endStone       = (new Tile(121, 15 + 10 * 16, Material::stone))->init()->setDestroyTime(3.0f)->setExplodeable(15)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("whiteStone");
+	dragonEgg      = (new DragonEggTile(122, 7 + 10 * 16))->init()->setDestroyTime(3.0f)->setExplodeable(15)->setLightEmission(1 / 16.0f)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("dragonEgg");
+	endCrystal     = (new EndCrystalTile(200))->init()->setDestroyTime(0.0f)->setLightEmission(1.0f)->setSoundType(SOUND_GLASS)->setCategory(ItemCategory::Tools)->setDescriptionId("endCrystal")
+		->setCustomIcon("mob/endercrystal.png", 40.0f / 64, 8.0f / 32, 48.0f / 64, 16.0f / 32);
 	stairs_netherBricks = (new StairTile(114, Tile::netherBrick))->init()->setCategory(ItemCategory::Structures)->setDescriptionId("stairsNetherBrick");//->sendTileData();
 	stairs_sandStone = (new StairTile(128, Tile::sandStone))->init()->setCategory(ItemCategory::Structures)->setDescriptionId("stairsSandStone");//->sendTileData();
 

@@ -68,7 +68,28 @@ Biome* BiomeSource::getBiome( const ChunkPos& chunk )
 
 Biome* BiomeSource::getBiome( int x, int z )
 {
-	return getBiomeBlock(x, z, 1, 1)[0];
+	// Uses its own buffers instead of the shared temperatures/downfalls
+	// arrays: this is called from render threads (leaf colours) while chunk
+	// generation reads those shared arrays, and writing them from two threads
+	// produced broken terrain.
+	float t[1], d[1], n[1];
+	temperatureMap->getRegion(t, x, z, 1, 1, tempScale, tempScale, 0.25f);
+	downfallMap->getRegion(d, x, z, 1, 1, downfallScale, downfallScale, 0.3333f);
+	noiseMap->getRegion(n, x, z, 1, 1, noiseScale, noiseScale, 0.588f);
+
+	float noise = (n[0] * 1.1f + 0.5f);
+	float split2 = 0.01f;
+	float split1 = 1 - split2;
+	float temperature = (t[0] * 0.15f + 0.7f) * split1 + noise * split2;
+	split2 = 0.002f;
+	split1 = 1 - split2;
+	float downfall = (d[0] * 0.15f + 0.5f) * split1 + noise * split2;
+	temperature = 1 - ((1 - temperature) * (1 - temperature));
+	if (temperature < 0) temperature = 0;
+	if (downfall < 0) downfall = 0;
+	if (temperature > 1) temperature = 1;
+	if (downfall > 1) downfall = 1;
+	return Biome::getBiome(temperature, downfall);
 }
 
 //float BiomeSource::getTemperature( int x, int z )

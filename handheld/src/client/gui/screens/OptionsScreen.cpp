@@ -516,8 +516,7 @@ void OptionsScreen::buttonClicked(Button* button) {
     printf("buttonClicked: button=%p btnBrowseSkin=%p\n", button, btnBrowseSkin);
     fflush(stdout);
     if (button == btnClose) {
-        minecraft->reloadOptions();
-        minecraft->screenChooser.setScreen(SCREEN_STARTMENU);
+        close();
     } else if (button->id > 1 && button->id < 8) {
         int categoryButton = button->id - categoryButtons[0]->id;
         selectCategory(categoryButton);
@@ -740,7 +739,10 @@ void OptionsScreen::keyPressed(int key) {
     if (txtPassword && txtPassword->focused && txtPassword->handleEditKey(key)) return;
     if (txtNewUsername && txtNewUsername->focused && txtNewUsername->handleEditKey(key)) return;
     if (key == Keyboard::KEY_R && selectedCategory == 4) {
-        std::string homePath = std::string(getenv("HOME")) + "/.minecraft_skin.png";
+        const char* homeDir = getenv("HOME");
+        if (!homeDir) homeDir = getenv("USERPROFILE");   // Windows
+        if (!homeDir) homeDir = ".";
+        std::string homePath = std::string(homeDir) + "/.minecraft_skin.png";
         if (access(homePath.c_str(), F_OK) == 0) {
             minecraft->options.skinPath = homePath;
         } else {
@@ -752,7 +754,21 @@ void OptionsScreen::keyPressed(int key) {
             ((LocalPlayer*)minecraft->player)->setSkinTexture(newSkin);
         }
     }
+    if (key == Keyboard::KEY_ESCAPE) {
+        close();
+        return;
+    }
     super::keyPressed(key);
+}
+
+// Apply the changes and go back where we came from: the pause menu when
+// opened in game, otherwise the title screen.
+void OptionsScreen::close() {
+    minecraft->reloadOptions();
+    if (minecraft->level && minecraft->isLevelGenerated())
+        minecraft->screenChooser.setScreen(SCREEN_PAUSE);
+    else
+        minecraft->screenChooser.setScreen(SCREEN_STARTMENU);
 }
 
 void OptionsScreen::generateOptionScreens() {

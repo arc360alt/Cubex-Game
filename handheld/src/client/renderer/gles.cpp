@@ -471,7 +471,8 @@ void __gluMakeIdentityf(GLfloat m[16]) {
 
 void glInit()
 {
-#if !defined(OPENGL_ES) && !defined(MACOS) && !defined(LINUX)
+#if !defined(OPENGL_ES) && !defined(MACOS) && (!defined(LINUX) || defined(_WIN32))
+	glewExperimental = GL_TRUE;
 	GLenum err = glewInit();
 	printf("Err: %d\n", err);
 #endif

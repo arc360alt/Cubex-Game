@@ -402,7 +402,9 @@ void ItemInHandRenderer::renderScreenEffect( float a )
 		renderFire(a);
 	}
 
-	if (mc->player->isInWall()) // Inside a tile
+	// Inside a tile. Not while no-clip flying (F in creative): like spectator mode,
+	// you see straight through the blocks around you instead.
+	if (mc->player->isInWall() && !(mc->options.isFlying && mc->player->noPhysics))
 	{
 		int x = Mth::floor(mc->player->x);
 		int y = Mth::floor(mc->player->y);

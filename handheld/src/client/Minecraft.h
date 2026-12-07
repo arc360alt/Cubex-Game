@@ -84,6 +84,12 @@ public:
 	Player* respawnPlayer(int playerId);
 	void respawnPlayer();
 	void resetPlayer(Player* player);
+
+	// Move the local player to another dimension (Dimension::NORMAL or
+	// Dimension::NETHER). With viaPortal, they arrive in a portal at the
+	// scaled coordinates (1:8), reusing a nearby one or building one.
+	void travelToDimension(int dimensionId, bool viaPortal);
+	void travelToOrFromEnd(int dimensionId);
 	void doActuallyRespawnPlayer();
 
 	void update();
@@ -212,6 +218,11 @@ protected:
 	bool _hasSignaledGeneratingLevelFinished;
 	bool _deferredLeaveGame;
 	bool _deferredLeaveRename;
+
+	// nether portal travel
+	int _portalTicks = 0;          // ticks spent standing in a portal
+	bool _portalCooldown = false;  // just arrived: wait until the player steps out
+	void tickPortal();
 
 	LevelStorageSource* storageSource;
 	bool _running;

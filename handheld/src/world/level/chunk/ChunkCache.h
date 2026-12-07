@@ -83,14 +83,17 @@ public:
             }
             chunks[key] = newChunk;
             if (newChunk != NULL) newChunk->lightLava();
+            if (newChunk != NULL && newChunk != emptyChunk) linkBlockLight(x, z, newChunk);
 
-			if (updateLights) {
+			// Block light of a loaded chunk is rebuilt by lightLava() and linkBlockLight()
+			// above; only sky light still needs this per-column pass (and dimensions with
+			// a ceiling, like the nether, have no sky light at all).
+			if (updateLights && !level->dimension->hasCeiling) {
 				for (int cx = 0; cx < 16; cx++) {
 					for (int cz = 0; cz < 16; cz++) {
 						int height = level->getHeightmap(cx + x * 16, cz + z * 16);
 						for (int cy = height; cy >= 0; cy--) {
 							level->updateLight(LightLayer::Sky, cx + x * 16, cy, cz + z * 16, cx + x * 16, cy, cz + z * 16);
-							level->updateLight(LightLayer::Block, cx + x * 16 - 1, cy, cz + z * 16 - 1, cx + x * 16 + 1, cy, cz + z * 16 + 1);
 						}
 					}
 				}
@@ -174,6 +177,21 @@ public:
         return true;
     }
 
+	bool findNearestVillage(int x, int z, int maxDistance, int& vx, int& vy, int& vz) {
+		std::lock_guard<std::recursive_mutex> lock(_chunksMutex);
+		return source != NULL && source->findNearestVillage(x, z, maxDistance, vx, vy, vz);
+	}
+
+	bool findNearestStructure(int kind, int x, int z, int maxDistance, int& sx, int& sy, int& sz) {
+		std::lock_guard<std::recursive_mutex> lock(_chunksMutex);
+		return source != NULL && source->findNearestStructure(kind, x, z, maxDistance, sx, sy, sz);
+	}
+
+	bool isInsideStructure(int kind, int x, int y, int z) {
+		std::lock_guard<std::recursive_mutex> lock(_chunksMutex);
+		return source != NULL && source->isInsideStructure(kind, x, y, z);
+	}
+
     std::string gatherStats() {
         return "ChunkCache: 1024";
     }
@@ -192,6 +210,50 @@ public:
 		}
 	}
 private:
+    // Each chunk lights its own lava/glowstone when it appears (lightLava). Light
+    // that should spill over a chunk edge is handed to the level's light queue:
+    // recompute the column of blocks on each side of every edge shared with an
+    // already-loaded neighbour, if the other side has something giving off light.
+    void linkBlockLight(int x, int z, LevelChunk* c) {
+        static const int DX[4] = { -1, 1, 0, 0 }, DZ[4] = { 0, 0, -1, 1 };
+        for (int d = 0; d < 4; ++d) {
+            int nx = x + DX[d], nz = z + DZ[d];
+            auto it = chunks.find(chunkKey(nx, nz));
+            if (it == chunks.end() || it->second == NULL || it->second == emptyChunk || !it->second->isAt(nx, nz)) continue;
+            LevelChunk* n = it->second;
+            if (!n->hasLightEmitters && !c->hasLightEmitters) continue;
+            int x0 = x * 16, z0 = z * 16;
+            // the edge column of each chunk (local coordinates)
+            int ourLX = DX[d] < 0 ? 0 : 15, ourLZ = DZ[d] < 0 ? 0 : 15;
+            int nLX = DX[d] < 0 ? 15 : 0, nLZ = DZ[d] < 0 ? 15 : 0;
+            int y0, y1;
+            if (DX[d] != 0) {
+                int ours = DX[d] < 0 ? x0 : x0 + 15, theirs = DX[d] < 0 ? x0 - 1 : x0 + 16;
+                if (n->hasLightEmitters && litRange(n, nLX, -1, y0, y1)) level->updateLight(LightLayer::Block, ours, y0, z0, ours, y1, z0 + 15);
+                if (c->hasLightEmitters && litRange(c, ourLX, -1, y0, y1)) level->updateLight(LightLayer::Block, theirs, y0, z0, theirs, y1, z0 + 15);
+            } else {
+                int ours = DZ[d] < 0 ? z0 : z0 + 15, theirs = DZ[d] < 0 ? z0 - 1 : z0 + 16;
+                if (n->hasLightEmitters && litRange(n, -1, nLZ, y0, y1)) level->updateLight(LightLayer::Block, x0, y0, ours, x0 + 15, y1, ours);
+                if (c->hasLightEmitters && litRange(c, -1, ourLZ, y0, y1)) level->updateLight(LightLayer::Block, x0, y0, theirs, x0 + 15, y1, theirs);
+            }
+        }
+    }
+
+    // Heights of the light (above 1) in one edge column of a chunk: lx fixed
+    // (lz = -1) or lz fixed (lx = -1). False if that edge is dark.
+    static bool litRange(LevelChunk* c, int lx, int lz, int& y0, int& y1) {
+        y0 = Level::DEPTH; y1 = -1;
+        for (int i = 0; i < 16; ++i) {
+            int bx = lx < 0 ? i : lx, bz = lz < 0 ? i : lz;
+            for (int y = 0; y < Level::DEPTH; ++y)
+                if (c->getBrightness(LightLayer::Block, bx, y, bz) > 1) {
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+        }
+        return y1 >= 0;
+    }
+
     LevelChunk* load(int x, int z) {
         if (storage == NULL) return NULL;
         LevelChunk* levelChunk = storage->load(level, x, z);

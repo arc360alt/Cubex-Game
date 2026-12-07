@@ -1,5 +1,7 @@
 #include "Dimension.h"
 #include "NormalDayCycleDimension.h"
+#include "NetherDimension.h"
+#include "EndDimension.h"
 
 //#include "../levelgen/SimpleLevelSource.h"
 #include "../levelgen/RandomLevelSource.h"
@@ -120,6 +122,8 @@ Dimension* Dimension::getNew( int id )
 {
 	if (id == NORMAL) return new Dimension();
 	if (id == NORMAL_DAYCYCLE) return new NormalDayCycleDimension();
+	if (id == NETHER) return new NetherDimension();
+	if (id == END) return new EndDimension();
 	return NULL;
 }
 
@@ -129,6 +133,11 @@ Dimension* Dimension::getNew( int id )
 #include "../storage/LevelData.h"
 Dimension* DimensionFactory::createDefaultDimension(LevelData* data )
 {
+	if (data->getDimension() == Dimension::NETHER)
+		return Dimension::getNew(Dimension::NETHER);
+	if (data->getDimension() == Dimension::END)
+		return Dimension::getNew(Dimension::END);
+
 	int dimensionId = Dimension::NORMAL;
 
 	switch(data->getGameType()) {

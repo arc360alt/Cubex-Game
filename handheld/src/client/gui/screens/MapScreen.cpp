@@ -62,6 +62,7 @@ int MapScreen::tileToColor(Tile* tile) {
 	if (tile == Tile::gravel) return 0xff8d8577;
 	if (tile == Tile::clay) return 0xffa1a7b0;
 	if (tile == Tile::obsidian || tile == Tile::glowingObsidian) return 0xff1a1a2e;
+	if (tile == Tile::endStone) return 0xffdedb9c;
 	if (tile == Tile::unbreakable || tile == Tile::invisible_bedrock) return 0xff2b2b2b;
 	if (tile == Tile::rock || tile == Tile::stoneBrick || tile == Tile::stoneBrickSmooth || tile == Tile::mossStone) return 0xff8a8a8a;
 	// Man-made blocks (planks, brick, wool, glass, ore, etc.) all fall

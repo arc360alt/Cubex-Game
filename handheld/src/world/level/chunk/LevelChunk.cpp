@@ -47,6 +47,7 @@ LevelChunk::~LevelChunk()
 void LevelChunk::init()
 {
 	terrainPopulated = false;
+	hasLightEmitters = false;
 	dontSave = false;
 	unsaved = false;
 	lastSaveHadEntities = false;
@@ -92,7 +93,10 @@ bool LevelChunk::setTileAndData(int x, int y, int z, int tile_, int data_) {
 
 	{
 		int oldEmit = Tile::lightEmission[old & 0xff];
-		if (oldEmit > 0) {
+		// Draining a light source's whole sphere costs ~30k lookups plus a relight of
+		// the same box. World generation replaces lava by the thousand (fortress
+		// pillars through the nether's lava sea), so it just relights the one block.
+		if (oldEmit > 0 && !level->isGeneratingTerrain) {
 			// Drain the block-light sphere so darkness propagates correctly in one pass
 			for (int dx = -oldEmit; dx <= oldEmit; dx++)
 				for (int dy = -oldEmit; dy <= oldEmit; dy++)
@@ -158,7 +162,10 @@ bool LevelChunk::setTile(int x, int y, int z, int tile_) {
     level->updateLight(LightLayer::Sky, xOffs, y, zOffs, xOffs, y, zOffs);
 	{
 		int oldEmit = Tile::lightEmission[old & 0xff];
-		if (oldEmit > 0) {
+		// Draining a light source's whole sphere costs ~30k lookups plus a relight of
+		// the same box. World generation replaces lava by the thousand (fortress
+		// pillars through the nether's lava sea), so it just relights the one block.
+		if (oldEmit > 0 && !level->isGeneratingTerrain) {
 			for (int dx = -oldEmit; dx <= oldEmit; dx++)
 				for (int dy = -oldEmit; dy <= oldEmit; dy++)
 					for (int dz = -oldEmit; dz <= oldEmit; dz++) {
@@ -403,6 +410,49 @@ int LevelChunk::getHeightmap( int x, int z )
 void LevelChunk::recalcBlockLights()
 {
 
+}
+
+void LevelChunk::lightLava()
+{
+	// Flood-fill block light from every emitting block, inside this chunk only.
+	// Raw generated terrain (the nether's lava sea, for one) is never put through
+	// setTile, so without this it would stay completely unlit.
+	static const int SIZE = 16 * 16 * Level::DEPTH;
+	static thread_local std::vector<int> queue;
+	queue.clear();
+	hasLightEmitters = false;
+
+	for (int i = 0; i < SIZE; ++i) {
+		int emit = Tile::lightEmission[blocks[i]];
+		if (emit <= 0) continue;
+		int x = i >> 11, z = (i >> 7) & 15, y = i & 127;
+		if (blockLight.get(x, y, z) < emit) blockLight.set(x, y, z, emit);
+		queue.push_back(i);
+		hasLightEmitters = true;
+	}
+
+	for (size_t q = 0; q < queue.size(); ++q) {
+		int i = queue[q];
+		int x = i >> 11, z = (i >> 7) & 15, y = i & 127;
+		int light = blockLight.get(x, y, z);
+		if (light <= 1) continue;
+		for (int d = 0; d < 6; ++d) {
+			int nx = x, ny = y, nz = z;
+			switch (d) {
+				case 0: --nx; break; case 1: ++nx; break;
+				case 2: --ny; break; case 3: ++ny; break;
+				case 4: --nz; break; default: ++nz; break;
+			}
+			if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= Level::DEPTH) continue;
+			int n = nx << 11 | nz << 7 | ny;
+			int block = Tile::lightBlock[blocks[n]];
+			if (block >= 15) continue;
+			int target = light - (block < 1 ? 1 : block);
+			if (target <= blockLight.get(nx, ny, nz)) continue;
+			blockLight.set(nx, ny, nz, target);
+			queue.push_back(n);
+		}
+	}
 }
 
 void LevelChunk::lightGaps( int x, int z )

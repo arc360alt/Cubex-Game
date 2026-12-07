@@ -7,7 +7,7 @@
 
 #define _SECURE_SCL 0
 
-#ifdef WIN32
+#if defined(WIN32) && defined(_MSC_VER)
 	#include "vld.h"
 #endif
 
@@ -22,7 +22,7 @@
 #include "NinecraftApp.h"
 #define MAIN_CLASS NinecraftApp
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(LINUX)
 	#include "main_win32.h"
 #endif
 #ifdef ANDROID

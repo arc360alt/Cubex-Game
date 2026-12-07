@@ -14,6 +14,7 @@
 #include "../../../util/RakDataIO.h"
 #include "../../../raknet/GetTime.h"
 #include "../tile/entity/TileEntity.h"
+#include "../dimension/Dimension.h"
 
 #include <algorithm>
 #include <cctype>
@@ -123,6 +124,7 @@ public:
 ExternalFileLevelStorage::ExternalFileLevelStorage(const std::string& levelId, const std::string& fullPath)
 :	levelId(levelId),
 	levelPath(fullPath),
+	dimPath(fullPath),
 	loadedLevelData(NULL),
 	regionFile(NULL),
 	entitiesFile(NULL),
@@ -509,7 +511,7 @@ RegionFile* ExternalFileLevelStorage::getOrOpenRegion(int cx, int cz)
 	if (it != regionFiles.end())
 		return it->second; // may be nullptr if open() failed previously
 
-	std::string path = levelPath + "/chunks.r." +
+	std::string path = dimPath + "/chunks.r." +
 	                   std::to_string(rx) + "." + std::to_string(rz) + ".dat";
 	RegionFile* rf = new RegionFile(path, true);
 	if (!rf->open())
@@ -520,6 +522,31 @@ RegionFile* ExternalFileLevelStorage::getOrOpenRegion(int cx, int cz)
 	regionFiles[key] = rf;
 	return rf;
 }
+
+ChunkStorage* ExternalFileLevelStorage::createChunkStorage(Dimension* dimension)
+{
+	std::string path = levelPath;
+	if (dimension && dimension->id == Dimension::NETHER)
+		path = levelPath + "/DIM-1";
+	else if (dimension && dimension->id == Dimension::END)
+		path = levelPath + "/DIM1";
+
+	if (path != dimPath) {
+		// switching dimension: everything was saved before this, so just close
+		// the old dimension's files
+		savePendingUnsavedChunks(-1);
+		for (auto& kv : regionFiles)
+			delete kv.second;
+		regionFiles.clear();
+		delete regionFile;
+		regionFile = NULL;
+		dimPath = path;
+	}
+	createFolderIfNotExists(dimPath.c_str());
+	return this;
+}
+
+static const int CHUNK_POPULATED_MAGIC = 0x504F5055; // "POPU"
 
 void ExternalFileLevelStorage::save(Level* level, LevelChunk* levelChunk)
 {
@@ -541,7 +568,7 @@ void ExternalFileLevelStorage::save(Level* level, LevelChunk* levelChunk)
 	{
 		if (!regionFile)
 		{
-			regionFile = new RegionFile(levelPath);
+			regionFile = new RegionFile(dimPath);
 			if (!regionFile->open())
 			{
 				delete regionFile;
@@ -561,6 +588,11 @@ void ExternalFileLevelStorage::save(Level* level, LevelChunk* levelChunk)
 	chunkData.Write((const char*)levelChunk->blockLight.data, CHUNK_BLOCK_COUNT / 2);
 
 	chunkData.Write((const char*)levelChunk->updateMap, CHUNK_COLUMNS);
+
+	// Trailer: whether features/structures have been placed in this chunk.
+	// Chunks saved at the edge of the explored area may not be decorated yet.
+	chunkData.Write(CHUNK_POPULATED_MAGIC);
+	chunkData.Write((unsigned char)(levelChunk->terrainPopulated ? 1 : 0));
 
 	if (rf->writeChunk(lx, lz, chunkData))
 		levelChunk->unsaved = false; // cleared so shouldSave() returns false until the next block change
@@ -586,7 +618,7 @@ LevelChunk* ExternalFileLevelStorage::load(Level* level, int x, int z)
 	{
 		if (!regionFile)
 		{
-			regionFile = new RegionFile(levelPath);
+			regionFile = new RegionFile(dimPath);
 			if (!regionFile->open())
 			{
 				delete regionFile;
@@ -620,6 +652,16 @@ LevelChunk* ExternalFileLevelStorage::load(Level* level, int x, int z)
 		chunkData->Read((char*)levelChunk->blockLight.data, CHUNK_BLOCK_COUNT / 2);
 	}
 	chunkData->Read((char*)levelChunk->updateMap, CHUNK_COLUMNS);
+
+	// Older saves have no trailer: treat those chunks as decorated.
+	bool populated = true;
+	if (chunkData->GetNumberOfUnreadBits() >= (sizeof(int) + 1) * 8) {
+		int magic = 0;
+		unsigned char flag = 1;
+		chunkData->Read(magic);
+		if (magic == CHUNK_POPULATED_MAGIC && chunkData->Read(flag))
+			populated = flag != 0;
+	}
 	// This will be difficult to maintain.. Storage version could be per chunk
 	// too (but probably better to just read all -> write all, so that all
 	// chunks got same version anyway)
@@ -673,7 +715,7 @@ LevelChunk* ExternalFileLevelStorage::load(Level* level, int x, int z)
 
 	levelChunk->recalcHeightmap();
 	levelChunk->unsaved = changed;
-	levelChunk->terrainPopulated = true;
+	levelChunk->terrainPopulated = populated;
 	levelChunk->createdFromSave = true;
 
 	return levelChunk;
@@ -727,7 +769,7 @@ void ExternalFileLevelStorage::saveEntities( Level* level, LevelChunk* levelChun
 	NbtIo::write(&base, &dos);
 	int numBytes = stream.GetNumberOfBytesUsed();
 
-	FILE* fp = fopen((levelPath + "/entities.dat").c_str(), "wb");
+	FILE* fp = fopen((dimPath + "/entities.dat").c_str(), "wb");
 	if (fp) {
 		int version = 1;
 		fwrite("ENT\0", 1, 4, fp);
@@ -745,7 +787,7 @@ void ExternalFileLevelStorage::saveEntities( Level* level, LevelChunk* levelChun
 
 void ExternalFileLevelStorage::loadEntities(Level* level, LevelChunk* chunk) {
 	lastSavedEntitiesTick = tickCount;
-	FILE* fp = fopen((levelPath + "/entities.dat").c_str(), "rb");
+	FILE* fp = fopen((dimPath + "/entities.dat").c_str(), "rb");
 	if (fp) {
 		char header[5];
 		int version, numBytes;

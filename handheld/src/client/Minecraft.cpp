@@ -23,6 +23,11 @@
 #include "../world/entity/player/Inventory.h"
 #include "../world/level/chunk/ChunkCache.h"
 #include "../world/level/tile/Tile.h"
+#include "../world/level/tile/PortalTile.h"
+#include "../world/level/dimension/Dimension.h"
+#include "../world/level/levelgen/NetherLevelSource.h"
+#include "../world/level/levelgen/EndLevelSource.h"
+#include <algorithm>
 #include "../world/level/storage/LevelStorageSource.h"
 #include "../world/level/storage/LevelStorage.h"
 #include "../world/level/storage/ExternalFileLevelStorage.h"
@@ -653,6 +658,8 @@ void Minecraft::tick(int nTick, int maxTick) {
 			if (player) {
 				level->animateTick(Mth::floor(player->x), Mth::floor(player->y), Mth::floor(player->z));
 			}
+			TIMER_POP_PUSH("portal");
+			tickPortal();
 #endif
 		}
 	}
@@ -1655,11 +1662,199 @@ void Minecraft::respawnPlayer() {
 	//
 	//LOGI("Has entity? %d, %d\n", level->getEntity(player->entityId), slowCheck);
 
+	// you respawn in the overworld after dying in the nether or the end
+	if (level && !level->isClientSide && (level->dimension->id == Dimension::NETHER || level->dimension->id == Dimension::END))
+		travelToDimension(Dimension::NORMAL, false);
+
 	resetPlayer(player);
 
 	// tell server (or other client) that we re-spawned
 	RespawnPacket packet(player);
 	raknetInstance->send(packet);
+}
+
+// ---------------------------------------------------------------------------
+// Nether portals
+// ---------------------------------------------------------------------------
+static bool isPortalAt(Level* level, int x, int y, int z) {
+	return level->getTile(x, y, z) == Tile::portalTile->id;
+}
+
+// Nearest portal within 16 blocks of (tx, tz); returns the bottom block of its column.
+static bool findPortal(Level* level, int tx, int tz, int& px, int& py, int& pz) {
+	const int R = 16;
+	long best = -1;
+	for (int x = tx - R; x <= tx + R; ++x)
+		for (int z = tz - R; z <= tz + R; ++z)
+			for (int y = 1; y < 127; ++y) {
+				if (!isPortalAt(level, x, y, z) || isPortalAt(level, x, y - 1, z)) continue;
+				long d = (long)(x - tx) * (x - tx) + (long)(z - tz) * (z - tz);
+				if (best < 0 || d < best) { best = d; px = x; py = y; pz = z; }
+			}
+	return best >= 0;
+}
+
+// Pick a spot near (tx, tz) and build a portal there.
+static void createPortal(Level* level, int tx, int tz, int& px, int& py, int& pz) {
+	const bool nether = level->dimension->id == Dimension::NETHER;
+	int bestY = -1, bestX = tx, bestZ = tz;
+	long best = -1;
+	for (int x = tx - 8; x <= tx + 8; ++x)
+		for (int z = tz - 8; z <= tz + 8; ++z) {
+			// standing spot: solid ground with room for the portal above
+			int yTop = nether ? 110 : 120;
+			int yMin = nether ? NetherLevelSource::LAVA_LEVEL + 1 : 2;
+			for (int y = yTop; y >= yMin; --y) {
+				int below = level->getTile(x, y - 1, z);
+				if (!Tile::solid[below]) continue;
+				bool room = true;
+				for (int h = 0; h < 4 && room; ++h)
+					for (int a = -1; a <= 2 && room; ++a)
+						if (level->getTile(x + a, y + h, z) != 0) room = false;
+				if (!room) {
+					if (!nether) break; // overworld: only look at the surface
+					continue;
+				}
+				long d = (long)(x - tx) * (x - tx) + (long)(z - tz) * (z - tz);
+				if (best < 0 || d < best) { best = d; bestX = x; bestZ = z; bestY = y; }
+				break;
+			}
+		}
+	if (bestY < 0) {
+		// nowhere suitable: carve a room in place
+		bestY = nether ? 70 : std::max(level->getHeightmap(tx, tz), 64);
+	}
+	PortalTile::buildPortal(level, bestX, bestY, bestZ, 0);
+	px = bestX; py = bestY; pz = bestZ;
+}
+
+void Minecraft::tickPortal()
+{
+	if (!player || !level || level->isClientSide || isGeneratingLevel || !Tile::portalTile)
+		return;
+
+	const AABB& bb = player->bb;
+	bool inPortal = false, inEndPortal = false;
+	const int endPortal = Tile::endPortal ? Tile::endPortal->id : -1;
+	for (int x = Mth::floor(bb.x0 + 0.001f); x <= Mth::floor(bb.x1 - 0.001f); ++x)
+		for (int y = Mth::floor(bb.y0 + 0.001f); y <= Mth::floor(bb.y1 - 0.001f); ++y)
+			for (int z = Mth::floor(bb.z0 + 0.001f); z <= Mth::floor(bb.z1 - 0.001f); ++z) {
+				int t = level->getTile(x, y, z);
+				if (t == Tile::portalTile->id) inPortal = true;
+				else if (t == endPortal) inEndPortal = true;
+			}
+	// nether portals don't work in the end
+	if (level->dimension->id == Dimension::END) inPortal = false;
+
+	if (inEndPortal) {
+		// end portals take you straight away
+		if (_portalCooldown) return;
+		_portalTicks = 0;
+		_portalCooldown = true;
+		travelToDimension(level->dimension->id == Dimension::END ? Dimension::NORMAL : Dimension::END, true);
+		return;
+	}
+
+	if (!inPortal) {
+		_portalTicks = 0;
+		_portalCooldown = false;
+		return;
+	}
+	if (_portalCooldown) return;
+
+	// 4 seconds in survival like Java, half a second in creative
+	const int needed = player->abilities.instabuild ? 10 : 80;
+	if (++_portalTicks >= needed) {
+		_portalTicks = 0;
+		_portalCooldown = true;
+		travelToDimension(level->dimension->id == Dimension::NETHER ? Dimension::NORMAL : Dimension::NETHER, true);
+	}
+}
+
+void Minecraft::travelToDimension(int dimensionId, bool viaPortal)
+{
+#ifndef STANDALONE_SERVER
+	if (!level || !player || level->isClientSide) return;
+	if (level->dimension->id == dimensionId) return;
+
+	if (dimensionId == Dimension::END || level->dimension->id == Dimension::END) {
+		travelToOrFromEnd(dimensionId);
+		return;
+	}
+
+	// 1 block in the nether is 8 in the overworld
+	const float scale = (dimensionId == Dimension::NETHER) ? 1.0f / 8.0f : 8.0f;
+	int tx = Mth::floor(player->x * scale);
+	int tz = Mth::floor(player->z * scale);
+	if (!level->isInfinite()) {
+		const int maxXZ = CHUNK_CACHE_WIDTH * 16 - 9;
+		tx = std::max(8, std::min(tx, maxXZ));
+		tz = std::max(8, std::min(tz, maxXZ));
+	}
+
+	LOGI("Travelling to dimension %d at %d, %d\n", dimensionId, tx, tz);
+
+	// renderers must not touch the level while its chunks are swapped
+	levelRenderer->setLevel(NULL);
+	particleEngine->setLevel(NULL);
+
+	level->changeDimension(dimensionId);
+
+	if (viaPortal) {
+		int px = tx, py = 64, pz = tz;
+		if (!findPortal(level, tx, tz, px, py, pz))
+			createPortal(level, tx, tz, px, py, pz);
+		player->moveTo(px + 0.5f, (float)py, pz + 0.5f, player->yRot, player->xRot);
+	}
+	player->xd = player->yd = player->zd = 0;
+	player->fallDistance = 0;
+
+	levelRenderer->setLevel(level);
+	particleEngine->setLevel(level);
+	level->saveLevelData();
+#endif
+}
+
+// Into the End: onto the arrival platform, with a dragon waiting if it hasn't
+// been beaten yet. Out of the End (or dying there): home to your bed, or the
+// world spawn if you don't have one.
+void Minecraft::travelToOrFromEnd(int dimensionId)
+{
+#ifndef STANDALONE_SERVER
+	LOGI("Travelling to dimension %d\n", dimensionId);
+	levelRenderer->setLevel(NULL);
+	particleEngine->setLevel(NULL);
+
+	level->changeDimension(dimensionId);
+
+	if (dimensionId == Dimension::END) {
+		int px, py, pz;
+		EndLevelSource::buildArrivalPlatform(level, px, py, pz);
+		player->moveTo(px + 0.5f, (float)py, pz + 0.5f, -90, 0);   // facing the island
+
+		bool dragon = false;
+		for (unsigned i = 0; i < level->entities.size() && !dragon; ++i)
+			if (level->entities[i]->getEntityTypeId() == MobTypes::EnderDragon && !level->entities[i]->removed)
+				dragon = true;
+		if (!dragon && !EndLevelSource::isFountainOpen(level)) {
+			Mob* d = MobFactory::CreateMob(MobTypes::EnderDragon, level);
+			if (d) {
+				d->moveTo(EndLevelSource::centerX(level) + 0.5f, 90, EndLevelSource::centerZ(level) + 40.5f, 0, 0);
+				level->addEntity(d);
+			}
+		}
+	} else {
+		Pos p = player->hasRespawnPosition() ? player->getRespawnPosition() : level->getSharedSpawnPos();
+		player->setPos((float)p.x + 0.5f, (float)p.y + 1.0f, (float)p.z + 0.5f);
+		player->resetPos(false);
+	}
+	player->xd = player->yd = player->zd = 0;
+	player->fallDistance = 0;
+
+	levelRenderer->setLevel(level);
+	particleEngine->setLevel(level);
+	level->saveLevelData();
+#endif
 }
 
 void Minecraft::onGraphicsReset()

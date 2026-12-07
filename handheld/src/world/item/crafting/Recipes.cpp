@@ -94,11 +94,17 @@ Recipes::Recipes()
 
 		definition('#', Item::stick));
 
-	//addShapedRecipe(ItemInstance(Tile::netherFence, 6), //
-	//	"###", //
-	//	"###", //
+	addShapedRecipe(ItemInstance(Tile::netherFence, 6), //
+		"###", //
+		"###", //
 
-	//	'#', Tile::netherBrick);
+		definition('#', Tile::netherBrick));
+
+	addShapedRecipe(ItemInstance(Tile::netherBrick, 1), //
+		"##", //
+		"##", //
+
+		definition('#', Item::netherbrick));
 
 	addShapedRecipe(ItemInstance(Tile::fenceGate, 1), //
 		"#W#", //
@@ -515,8 +521,11 @@ Recipes::Recipes()
 
 	//	'#', Tile::obsidian, 'B', Item::book, 'D', Item::emerald);
 
-	//addShapelessRecipe(ItemInstance(Item::eyeOfEnder, 1), //
-	//	Item::enderPearl, Item::blazePowder);
+	addShapelessRecipe(ItemInstance(Item::blazePowder, 2), //
+		definition('#', Item::blazeRod));
+
+	addShapelessRecipe(ItemInstance(Item::eyeOfEnder, 1), //
+		definition('#', Item::enderPearl, 'X', Item::blazePowder));
 	addShapedRecipe(ItemInstance(Tile::netherReactor, 1), //
 		"X#X", //
 		"X#X", //

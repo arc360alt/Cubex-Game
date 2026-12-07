@@ -223,6 +223,7 @@ public:
     static Tile* hellSand;
     static Tile* lightGem;
 	static Tile* portalTile;
+	static Tile* quartzOre;
     static Tile* litPumpkin;
     static Tile* cake;
     static Tile* diode_off;
@@ -238,6 +239,12 @@ public:
 
 	static Tile* stairs_stoneBrickSmooth;
 	static Tile* netherBrick;
+	static Tile* netherFence;
+	static Tile* endPortalFrame;
+	static Tile* endPortal;
+	static Tile* endStone;
+	static Tile* dragonEgg;
+	static Tile* endCrystal;
 	static Tile* netherrack;
 	static Tile* stairs_netherBricks;
 	static Tile* stairs_sandStone;

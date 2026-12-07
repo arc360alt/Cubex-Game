@@ -23,6 +23,8 @@
 #include "../../world/level/Level.h"
 #include "../../world/PosTranslator.h"
 #include "../../SharedConstants.h"
+#include "../../world/level/dimension/Dimension.h"
+#include "../../world/entity/monster/EnderDragon.h"
 
 float Gui::InvGuiScale = 1.0f / 3.0f;
 float Gui::GuiScale = 1.0f / Gui::InvGuiScale;
@@ -78,6 +80,8 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse) {
 		minecraft->font->drawShadow(vstr, tx, 2, 0xffffff);
 		t.endOverrideAndDraw();
 	}
+
+	renderBossBar();
 
 	// F1: hide the HUD (but keep the debug overlay)
 	if (minecraft->options.hideGui) {
@@ -716,6 +720,49 @@ void Gui::onLevelGenerated() {
 		Pos p = level->getSharedSpawnPos();
 		posTranslator = OffsetPosTranslator((float)-p.x, (float)-p.y, (float)-p.z);
 	}
+}
+
+// The ender dragon's health, under the version line, while you're in the End
+// within 400 blocks of it.
+void Gui::renderBossBar() {
+	Level* level = minecraft->level;
+	Player* player = minecraft->player;
+	if (!level->dimension || level->dimension->id != Dimension::END) return;
+
+	EnderDragon* dragon = NULL;
+	for (unsigned i = 0; i < level->entities.size(); ++i) {
+		Entity* e = level->entities[i];
+		if (e->removed || e->getEntityTypeId() != MobTypes::EnderDragon) continue;
+		if (e->distanceToSqr(player) > 400.0f * 400.0f) continue;
+		dragon = (EnderDragon*)e;
+		break;
+	}
+	if (!dragon) return;
+
+	const int sw = (int)(minecraft->width * InvGuiScale);
+	const int barW = 182, barH = 5;
+	const int x0 = sw / 2 - barW / 2, y0 = 23;
+	float frac = (float)dragon->health / (float)dragon->getMaxHealth();
+	if (frac < 0) frac = 0;
+	if (frac > 1) frac = 1;
+
+	const std::string name = "Ender Dragon";
+	Tesselator& t = Tesselator::instance;
+	t.beginOverride();
+	minecraft->font->drawShadow(name, sw / 2 - minecraft->font->width(name) / 2, 12, 0xffffff);
+	t.endOverrideAndDraw();
+
+	fill(x0 - 1, y0 - 1, x0 + barW + 1, y0 + barH + 1, 0xff000000);     // outline
+	fill(x0, y0, x0 + barW, y0 + barH, 0xff3a1040);                     // empty part
+	int filled = (int)(barW * frac + 0.5f);
+	if (filled > 0) {
+		fill(x0, y0, x0 + filled, y0 + barH, 0xffd21ed2);               // health
+		fill(x0, y0, x0 + filled, y0 + 1, 0xfff070f0);                  // highlight
+	}
+	// notches every tenth, like Java's segmented bar
+	for (int i = 1; i < 10; ++i)
+		fill(x0 + barW * i / 10, y0 + 1, x0 + barW * i / 10 + 1, y0 + barH, 0x60000000);
+	glColor4f2(1, 1, 1, 1);
 }
 
 void Gui::renderDebugInfo() {

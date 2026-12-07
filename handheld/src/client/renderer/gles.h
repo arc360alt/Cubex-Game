@@ -130,9 +130,15 @@
     #define glClearDepthf(x)        glClearDepth(x)
     #define glDepthRangef(a,b)      glDepthRange(a,b)
 #elif defined(LINUX)
-    // Linux desktop OpenGL — legacy/compatibility profile (2.1)
+    // Linux desktop OpenGL — legacy/compatibility profile (2.1).
+    // Also used by the Windows (MinGW + SDL2) build, where everything past
+    // OpenGL 1.1 has to be loaded at runtime, through GLEW.
+    #ifdef _WIN32
+    #include <GL/glew.h>
+    #else
     #include <GL/gl.h>
     #include <GL/glext.h>
+    #endif
     #ifndef USE_VBO
     #define USE_VBO
     #endif

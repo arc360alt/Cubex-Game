@@ -1,0 +1,122 @@
+name: Build
+
+# Builds the game for Linux and Windows, then publishes both as a GitHub
+# release named after the game version and the commit that triggered it.
+# (The old all-platform workflow is parked in ci.ymldisabled.)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Linux (x86_64) ────────────────────────────────────────────────────────
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsdl2-dev libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev libcurl4-openssl-dev
+
+      - name: Build
+        working-directory: handheld/project/linux
+        run: make BUILD=release -j$(nproc)
+
+      - name: Package
+        run: |
+          mkdir -p dist/cubex-linux
+          cp handheld/project/linux/minecraftpe dist/cubex-linux/
+          cp -r handheld/data dist/cubex-linux/
+          tar -C dist -czf cubex-linux-x86_64.tar.gz cubex-linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: cubex-linux-x86_64.tar.gz
+
+  # ── Windows (x86_64, MSYS2 UCRT64 / MinGW-w64 + SDL2) ─────────────────────
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-openal
+            mingw-w64-ucrt-x86_64-glew
+
+      - name: Build
+        working-directory: handheld/project/linux
+        run: make BUILD=release -j$(nproc)
+
+      - name: Package
+        run: |
+          mkdir -p dist/cubex-windows
+          cp handheld/project/linux/minecraftpe.exe dist/cubex-windows/
+          cp -r handheld/data dist/cubex-windows/
+          # the DLLs it needs from MSYS2 (SDL2, libpng, zlib, OpenAL, GLEW, ...)
+          ldd handheld/project/linux/minecraftpe.exe | awk '$3 ~ /ucrt64/ { print $3 }' | sort -u | xargs -r -I{} cp {} dist/cubex-windows/
+          ls dist/cubex-windows
+          (cd dist && zip -qr ../cubex-windows-x86_64.zip cubex-windows)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: cubex-windows-x86_64.zip
+
+  # ── Release ───────────────────────────────────────────────────────────────
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+    needs: [ linux, windows ]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # game version, e.g. "v0.2.0", from SharedConstants.cpp
+          VERSION=$(grep -oP 'std::string\("\Kv[0-9][0-9.]*' handheld/src/SharedConstants.cpp | head -1)
+          VERSION=${VERSION:-v0.0.0}
+          SHORT_SHA=${GITHUB_SHA::7}
+          TAG="${VERSION}-${SHORT_SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # re-run on the same commit: just replace the files
+            gh release upload "$TAG" artifacts/* --clobber
+            exit 0
+          fi
+          gh release create "$TAG" artifacts/* \
+            --target "$GITHUB_SHA" \
+            --title "${VERSION} ${SHORT_SHA}" \
+            --notes "Automated build of ${VERSION} from commit ${GITHUB_SHA}." \
+            --latest

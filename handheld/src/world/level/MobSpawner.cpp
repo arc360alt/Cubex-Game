@@ -57,7 +57,11 @@ int MobSpawner::tick(Level* level, bool spawnEnemies, bool spawnFriendlies) {
 			for (int z = -r; z <= r; z++) {
 				const int cx = xx + x;
 				const int cz = zz + z;
-				if (cx >= 0 && cx < 16 && cz >= 0 && cz < 16)
+				// finite worlds are 16x16 chunks; infinite worlds (and the nether)
+				// spawn in any loaded chunk around the player
+				bool ok = level->isInfinite() ? level->hasChunk(cx, cz)
+				                              : (cx >= 0 && cx < 16 && cz >= 0 && cz < 16);
+				if (ok)
 					chunksToPoll.insert(std::make_pair(ChunkPos(cx, cz), false ));
 			}
 		}

@@ -855,6 +855,13 @@ void GameRenderer::setupClearColor(float a) {
     fg += (sg - fg) * whiteness;
     fb += (sb - fb) * whiteness;
 
+    if (level->dimension->hasCeiling) {
+        // no sky (nether): the background is the dimension's fog colour
+        fr = (float) fogColor.x;
+        fg = (float) fogColor.y;
+        fb = (float) fogColor.z;
+    }
+
     if (player->isUnderLiquid(Material::water)) {
         fr = 0.02f;
         fg = 0.02f;
@@ -863,7 +870,8 @@ void GameRenderer::setupClearColor(float a) {
         fr = 0.6f;
         fg = 0.1f;
         fb = 0.00f;
-    } else if (!level->isSkyLit(Mth::floor(player->x),
+    } else if (!level->dimension->hasCeiling && !(mc->options.isFlying && mc->player->noPhysics) &&
+               !level->isSkyLit(Mth::floor(player->x),
                                 Mth::floor(player->y + player->heightOffset * 0.5f),
                                 Mth::floor(player->z))) {
         // Underground: no sky visible, use black background so block light on geometry
@@ -952,7 +960,9 @@ void GameRenderer::renderItemInHand(float a, int eye) {
 				gluPerspective(fov, mc->width / (float) mc->height, 0.05f, renderDistance);
 				glMatrixMode(GL_MODELVIEW);
 			}
-            itemInHandRenderer->render(a);
+            // no hand while no-clip flying through blocks (spectator style)
+            bool clipping = mc->options.isFlying && mc->player->noPhysics && mc->player->isInWall();
+            if (!clipping) itemInHandRenderer->render(a);
         }
     }
 

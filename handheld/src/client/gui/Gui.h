@@ -56,6 +56,7 @@ public:
 	void renderHearts();
 	void renderHunger();
 	void renderDebugInfo();
+	void renderBossBar();
 
 	void renderProgressIndicator( const bool isTouchInterface, const int screenWidth, const int screenHeight, float a );
 

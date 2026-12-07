@@ -1,6 +1,8 @@
 #include "RandomLevelSource.h"
 
 #include "feature/FeatureInclude.h"
+#include "village/VillageGenerator.h"
+#include "StrongholdGenerator.h"
 #include "../Level.h"
 #include "../ChunkPos.h"
 #include "../MobSpawner.h"
@@ -37,6 +39,8 @@ RandomLevelSource::RandomLevelSource(Level* level, long seed, int version, bool 
 		waterDepths[i][j] = 0;
 
 	buffer = new float[MAX_BUFFER_SIZE];
+	villages = new VillageGenerator(this, level);
+	strongholds = new StrongholdGenerator(level, seed);
 
 	Random randomCopy = random;
 	printf("random.get : %d\n", randomCopy.nextInt());
@@ -52,6 +56,8 @@ RandomLevelSource::~RandomLevelSource() {
 	//	++it;
 	//}
 
+	delete villages;
+	delete strongholds;
 	delete[] buffer;
 	delete[] pnr;
 	delete[] ar;
@@ -360,6 +366,11 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
         int z = zo + random.nextInt(16) + 8;
 		int y = level->getHeightmap(x, z);
         Feature* tree = biome->getTreeFeature(&random);
+		// keep trees from growing into village houses and roads
+		if (tree && villages->isNearVillage(x, z, 5)) {
+			delete tree;
+			tree = NULL;
+		}
 		if (tree) {
 	        tree->init(1, 1, 1);
 		    tree->place(level, &random, x, y, z);
@@ -463,6 +474,10 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 		feature.place(level, &random, x, y, z);
     }
 
+	// villages: place the part of any nearby village that falls in this window
+	villages->writeWindow(xo + 8, zo + 8);
+	strongholds->writeWindow(xo + 8, zo + 8);
+
 	if (spawnMobs && !level->isClientSide)
 		MobSpawner::postProcessSpawnMobs(level, biome, xo + 8, zo + 8, 16, 16, &random);
 
@@ -490,6 +505,42 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
     HeavyTile::instaFall = false;
 
 	level->isGeneratingTerrain = false;
+}
+
+bool RandomLevelSource::findNearestVillage(int x, int z, int maxDistance, int& vx, int& vy, int& vz) {
+	return villages->findNearest(x, z, maxDistance, vx, vy, vz);
+}
+
+bool RandomLevelSource::findNearestStructure(int kind, int x, int z, int maxDistance, int& sx, int& sy, int& sz) {
+	if (kind != STRUCTURE_STRONGHOLD) return false;
+	return strongholds->findNearest(x, z, maxDistance, sx, sy, sz);
+}
+
+void RandomLevelSource::sampleRawSurface(int cx, int cz, unsigned char* heights, unsigned char* water) {
+	_chunkMutex.Lock();
+	unsigned char* blocks = new unsigned char[LevelChunk::ChunkBlockCount];
+	// prepareHeights reads the biome source's temperature/downfall buffers,
+	// so fill them for this chunk exactly like getChunk() does
+	level->getBiomeSource()->getBiomeBlock(cx * 16, cz * 16, 16, 16);
+	float* temperatures = level->getBiomeSource()->temperatures;
+	prepareHeights(cx, cz, blocks, 0, temperatures);
+	for (int x = 0; x < 16; x++) {
+		for (int z = 0; z < 16; z++) {
+			int h = 0;
+			unsigned char wet = 0;
+			for (int y = 127; y > 0; y--) {
+				int t = blocks[x << 11 | z << 7 | y];
+				if (t == 0) continue;
+				h = y;
+				wet = (t == Tile::calmWater->id || t == Tile::ice->id) ? 1 : 0;
+				break;
+			}
+			heights[x * 16 + z] = (unsigned char) h;
+			water[x * 16 + z] = wet;
+		}
+	}
+	delete[] blocks;
+	_chunkMutex.Unlock();
 }
 
 LevelChunk* RandomLevelSource::create(int x, int z) {

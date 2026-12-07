@@ -10,7 +10,7 @@
 #ifdef EMSCRIPTEN
 #include <emscripten.h>
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(LINUX)
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
 extern bool g_win32MouseCaptured;

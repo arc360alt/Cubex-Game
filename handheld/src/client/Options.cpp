@@ -230,7 +230,10 @@ void Options::setSettingsPath(const std::string& path) {
 
 std::string Options::getCustomSkinGamePath() {
     // Returns the in-game texture path if a custom skin exists
-    const std::string homeSkin = std::string(getenv("HOME")) + "/.minecraft_skin.png";
+    const char* homeDir = getenv("HOME");
+    if (!homeDir) homeDir = getenv("USERPROFILE");   // Windows
+    if (!homeDir) homeDir = ".";
+    const std::string homeSkin = std::string(homeDir) + "/.minecraft_skin.png";
     struct stat st;
     if (stat(homeSkin.c_str(), &st) == 0) {
         return homeSkin;
@@ -579,7 +582,7 @@ std::string Options::getMessage( const Option* item )
 bool Options::readFloat(const std::string& string, float& value) {
 	if (string == "true" || string == "YES")  { value = 1; return true; }
 	if (string == "false" || string == "NO") { value = 0; return true; }
-#ifdef _WIN32
+#ifdef _MSC_VER
 	if (sscanf_s(string.c_str(), "%f", &value))
 		return true;
 #else
@@ -593,7 +596,7 @@ bool Options::readFloat(const std::string& string, float& value) {
 bool Options::readInt(const std::string& string, int& value) {
 	if (string == "true" || string == "YES")  { value = 1; return true; }
 	if (string == "false" || string == "NO") { value = 0; return true; }
-#ifdef _WIN32
+#ifdef _MSC_VER
 	if (sscanf_s(string.c_str(), "%d", &value))
 		return true;
 #else

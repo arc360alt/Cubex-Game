@@ -43,7 +43,9 @@ public:
 	//throws LevelConflictException
     void checkSession() {}
 
-    ChunkStorage* createChunkStorage(Dimension* dimension) { return this; }
+    // Also selects where this dimension's chunks and entities are stored:
+    // the world folder for the overworld, <world>/DIM-1 for the nether.
+    ChunkStorage* createChunkStorage(Dimension* dimension);
 
     void saveLevelData(LevelData& levelData, std::vector<Player*>* players);
     // PlayerIO getPlayerIO() { return this; }
@@ -88,6 +90,7 @@ private:
 
 	std::string levelId;
 	std::string levelPath;
+	std::string dimPath;          // levelPath, or a subfolder for other dimensions
 	LevelData* loadedLevelData;
 	RegionFile* regionFile;       // used for Old (finite) worlds
 	RegionFile* entitiesFile;
