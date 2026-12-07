@@ -22,6 +22,7 @@
 #include "../network/packet/AnimatePacket.h"
 #include "../world/level/tile/entity/ChestTileEntity.h"
 #include "../network/packet/HurtArmorPacket.h"
+#include "../network/packet/MovePlayerPacket.h"
 
 #include <cmath>
 
@@ -31,7 +32,8 @@ ServerPlayer::ServerPlayer( Minecraft* minecraft, Level* level )
 	_sentHealth(-999),
 	_sentHunger(-999),
 	_sentSaturation(-999.0f),
-	_containerCounter(0)
+	_containerCounter(0),
+	teleported(false)
 {
 	hasFakeInventory = true;
 	footSize = 0;
@@ -183,6 +185,13 @@ void ServerPlayer::completeUsingItem() {
 	EntityEventPacket p(entityId, EntityEvent::USE_ITEM_COMPLETE);
 	_mc->raknetInstance->send(owner, p);
 	super::completeUsingItem();
+}
+
+void ServerPlayer::teleportTo(float x, float y, float z) {
+	super::teleportTo(x, y, z);
+	teleported = true;
+	MovePlayerPacket packet(entityId, this->x, this->y - heightOffset, this->z, xRot, yRot);
+	_mc->raknetInstance->send(owner, packet);
 }
 
 void ServerPlayer::displayClientMessage( const std::string& messageId ) {

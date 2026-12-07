@@ -9,6 +9,8 @@
 #include <cctype>
 #include <cstdio>
 #include <random>
+#include <map>
+#include <vector>
 
 // Verifies a login against the account database created/maintained by
 // backend/server.py (see backend/accounts.db). This talks to the same SQLite
@@ -71,7 +73,83 @@ public:
 		return ok;
 	}
 
+	// One session per account, across every server using this database: a
+	// login claims the account's row in `sessions` with a fresh token (taking
+	// it over from wherever it was), and each server keeps checking that the
+	// rows of its players still hold its tokens. When one doesn't, that player
+	// has logged in somewhere else and gets kicked here.
+
+	// Claim the account for a new session; returns its token ("" on failure).
+	static std::string claimSession(const std::string& dbPath, const std::string& uuid, const std::string& server) {
+		if (dbPath.empty() || uuid.empty()) return "";
+		sqlite3* db = openSessions(dbPath);
+		if (!db) return "";
+		std::string token = generateUuidV4();
+		sqlite3_stmt* stmt = NULL;
+		bool ok = false;
+		if (sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO sessions (uuid, token, server, updated) VALUES (?, ?, ?, strftime('%s','now'))", -1, &stmt, NULL) == SQLITE_OK) {
+			sqlite3_bind_text(stmt, 1, uuid.c_str(), -1, SQLITE_TRANSIENT);
+			sqlite3_bind_text(stmt, 2, token.c_str(), -1, SQLITE_TRANSIENT);
+			sqlite3_bind_text(stmt, 3, server.c_str(), -1, SQLITE_TRANSIENT);
+			ok = sqlite3_step(stmt) == SQLITE_DONE;
+			sqlite3_finalize(stmt);
+		}
+		sqlite3_close(db);
+		return ok ? token : "";
+	}
+
+	// Of these (uuid, token) sessions, which have been taken over by a login elsewhere?
+	static std::vector<std::string> findTakenOverSessions(const std::string& dbPath, const std::map<std::string, std::string>& sessions) {
+		std::vector<std::string> taken;
+		if (dbPath.empty() || sessions.empty()) return taken;
+		sqlite3* db = openSessions(dbPath);
+		if (!db) return taken;   // can't tell: leave everyone be
+		sqlite3_stmt* stmt = NULL;
+		if (sqlite3_prepare_v2(db, "SELECT token FROM sessions WHERE uuid = ?", -1, &stmt, NULL) == SQLITE_OK) {
+			for (std::map<std::string, std::string>::const_iterator it = sessions.begin(); it != sessions.end(); ++it) {
+				sqlite3_reset(stmt);
+				sqlite3_bind_text(stmt, 1, it->first.c_str(), -1, SQLITE_TRANSIENT);
+				if (sqlite3_step(stmt) == SQLITE_ROW) {
+					const unsigned char* t = sqlite3_column_text(stmt, 0);
+					if (t && it->second != reinterpret_cast<const char*>(t))
+						taken.push_back(it->first);
+				}
+			}
+			sqlite3_finalize(stmt);
+		}
+		sqlite3_close(db);
+		return taken;
+	}
+
+	// The player left: free the account (unless a newer session already has it).
+	static void releaseSession(const std::string& dbPath, const std::string& uuid, const std::string& token) {
+		if (dbPath.empty() || uuid.empty() || token.empty()) return;
+		sqlite3* db = openSessions(dbPath);
+		if (!db) return;
+		sqlite3_stmt* stmt = NULL;
+		if (sqlite3_prepare_v2(db, "DELETE FROM sessions WHERE uuid = ? AND token = ?", -1, &stmt, NULL) == SQLITE_OK) {
+			sqlite3_bind_text(stmt, 1, uuid.c_str(), -1, SQLITE_TRANSIENT);
+			sqlite3_bind_text(stmt, 2, token.c_str(), -1, SQLITE_TRANSIENT);
+			sqlite3_step(stmt);
+			sqlite3_finalize(stmt);
+		}
+		sqlite3_close(db);
+	}
+
+	static std::string newServerId() { return generateUuidV4(); }
+
 private:
+	static sqlite3* openSessions(const std::string& dbPath) {
+		sqlite3* db = NULL;
+		if (sqlite3_open_v2(dbPath.c_str(), &db, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
+			if (db) sqlite3_close(db);
+			return NULL;
+		}
+		sqlite3_busy_timeout(db, 500);   // another server may be writing
+		sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS sessions (uuid TEXT PRIMARY KEY, token TEXT NOT NULL, server TEXT, updated INTEGER)", NULL, NULL, NULL);
+		return db;
+	}
+
 	static std::string lowerCopy(const std::string& s) {
 		std::string out(s);
 		std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return std::tolower(c); });

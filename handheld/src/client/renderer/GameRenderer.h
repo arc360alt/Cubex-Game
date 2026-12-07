@@ -100,6 +100,7 @@ private:
 	float fb;
 
 	float fogBrO, fogBr;
+	float caveDarkO, caveDark;   // 0 out in the open .. 1 deep underground: fades the sky to black
 
 	float _rotX;
 	float _rotY;

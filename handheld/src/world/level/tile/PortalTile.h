@@ -92,6 +92,11 @@ public:
 				}
 		fill(level, x, y, z, axis, 2, 3);
 		level->setTilesDirty(x - 2, y - 2, z - 2, x + 3, y + 4, z + 3);
+		// (the NoUpdate writes don't tell listeners: a server's players need to hear)
+		for (int a = -1; a <= 2; ++a)
+			for (int s = -1; s <= 1; ++s)
+				for (int h = -1; h <= 3; ++h)
+					level->sendTileUpdated(x + dx * a + px * s, y + h, z + dz * a + pz * s);
 	}
 
 private:
@@ -153,6 +158,9 @@ private:
 			for (int j = 0; j < h; ++j)
 				level->setTileAndDataNoUpdate(x0 + dx * i, y0 + j, z0 + dz * i, Tile::portalTile->id, axis);
 		level->setTilesDirty(x0 - 1, y0 - 1, z0 - 1, x0 + dx * w + 1, y0 + h + 1, z0 + dz * w + 1);
+		for (int i = 0; i < w; ++i)
+			for (int j = 0; j < h; ++j)
+				level->sendTileUpdated(x0 + dx * i, y0 + j, z0 + dz * i);   // (for a server's players)
 	}
 };
 

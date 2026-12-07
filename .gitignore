@@ -58,3 +58,7 @@ backend/skins
 SkinMC-*
 # Cape images are dropped in by the server admin, not committed
 backend/capes/*.png
+
+# test server made by tools/run_test_server.sh
+tools/testserver/
+handheld/project/dedicated_server/build/

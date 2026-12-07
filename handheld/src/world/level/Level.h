@@ -251,6 +251,12 @@ public:
     LevelData* getLevelData();
 
 	void saveLevelData();
+	// false for a server's nether and end levels: level.dat belongs to the overworld
+	bool writesLevelData;
+
+	// Take a player out of this level without deleting them (they're moving
+	// to another dimension's level). Listeners hear entityRemoved.
+	void detachPlayer(Player* player);
 	//void savePlayerData();
 	void saveGame();
 	void loadEntities();

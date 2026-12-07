@@ -100,6 +100,10 @@ public:
 				for (int dy = -1; dy <= 3; ++dy)
 					level->setTileNoUpdate(px + dx, py + dy, pz + dz, dy == -1 ? Tile::obsidian->id : 0);
 		level->setTilesDirty(px - 3, py - 2, pz - 3, px + 3, py + 4, pz + 3);
+		for (int dx = -2; dx <= 2; ++dx)
+			for (int dz = -2; dz <= 2; ++dz)
+				for (int dy = -1; dy <= 3; ++dy)
+					level->sendTileUpdated(px + dx, py + dy, pz + dz);   // (anyone already in the End sees it)
 	}
 
 	bool hasChunk(int x, int z) { return true; }

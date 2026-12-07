@@ -27,6 +27,7 @@
 #include "../world/entity/EntityFactory.h"
 #include "../world/entity/item/PrimedTnt.h"
 #include "../world/entity/projectile/Arrow.h"
+#include "../world/entity/projectile/EyeOfEnderSignal.h"
 #include "../world/level/tile/entity/ChestTileEntity.h"
 #include "../client/player/RemotePlayer.h"
 #include "../world/level/tile/LevelEvent.h"
@@ -172,6 +173,12 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, LoginSta
 		minecraft->setScreen(new DisconnectionScreen("Could not connect: This account is already connected to the server."));
 #endif
 	}
+	if (packet->status == LoginStatus::Kicked_LoggedInElsewhere) {
+		LOGI("Kicked: logged in from another location\n");
+#ifndef STANDALONE_SERVER
+		minecraft->setScreen(new DisconnectionScreen("You logged in from another location."));
+#endif
+	}
 }
 
 
@@ -265,6 +272,9 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AddEntit
 				((Arrow*)e)->ownerId = owner->entityId;
 			break;
 		}
+		case EntityTypes::IdEyeOfEnderSignal:
+			((EyeOfEnderSignal*)e)->setTargetFromAuxData(packet->data());
+			break;
 		default:
 			break;
 	}
@@ -374,6 +384,7 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AddPlaye
 
 void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RemovePlayerPacket* packet) {
 	if (!level || source == minecraft->player->owner) return;
+	if (minecraft->player && packet->entityId == minecraft->player->entityId) return;   // (never ourselves)
 
 	if (Player* player = findPlayer(level, packet->entityId, &packet->owner)) {
 		player->reallyRemoveIfPlayer = true;
@@ -462,10 +473,42 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MovePlay
 
 	//printf("MovePlayerPacket\n");
 	Entity* entity = level->getEntity(packet->entityId);
-	if (entity)
+	if (entity && entity == minecraft->player)
+	{
+		// the server moved us (pearl, /tp, or putting us back): go there now
+		Player* p = minecraft->player;
+		p->moveTo(packet->x, packet->y, packet->z, p->yRot, p->xRot);
+		p->xd = p->yd = p->zd = 0;
+		p->fallDistance = 0;
+	}
+	else if (entity)
 	{
 		entity->lerpTo(packet->x, packet->y, packet->z, packet->yRot, packet->xRot, 3);
 	}
+}
+
+void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChangeDimensionPacket* packet)
+{
+	if (!level || !minecraft->player) return;
+	LOGI("ChangeDimensionPacket: %d\n", packet->dimension);
+
+	// everyone we could see stays behind (the server sends who's over there)
+	for (int i = (int)level->players.size() - 1; i >= 0; --i) {
+		Player* p = level->players[i];
+		if (p != minecraft->player) {
+			p->reallyRemoveIfPlayer = true;
+			level->removeEntity(p);
+		}
+	}
+
+	if (level->dimension->id != packet->dimension)
+		mpcast(level)->forgetNonPlayerEntities();
+	minecraft->changeDimensionFromServer(packet->dimension, packet->x, packet->y, packet->z, packet->yRot, packet->xRot);
+
+	// block changes waiting for chunks of the old dimension no longer apply
+	bufferedBlockUpdates.clear();
+	arrangeRequestChunkOrder();
+	requestNextChunk();
 }
 
 void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MoveEntityPacket* packet)

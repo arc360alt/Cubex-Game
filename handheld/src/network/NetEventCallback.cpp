@@ -2,6 +2,13 @@
 #include "../world/level/Level.h"
 #include "../world/entity/player/Player.h"
 #include "packet/RespawnPacket.h"
+#include "NetScope.h"
+
+int NetScope::_current = NetScope::ALL;
+
+int NetEventCallback::packetScope(const RakNet::RakNetGUID& source) {
+	return NetScope::ALL;
+}
 
 //
 // Common packet handling implementation for Client and Server

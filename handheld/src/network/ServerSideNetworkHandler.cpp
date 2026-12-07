@@ -23,6 +23,10 @@
 #endif
 #include "../server/ServerPlayer.h"
 #include "../world/entity/item/FallingTile.h"
+#include "../world/level/DimensionTravel.h"
+#include "../world/level/dimension/Dimension.h"
+#include "../server/ServerLevel.h"
+#include "NetScope.h"
 #ifdef STANDALONE_SERVER
 #include "../server/AccountAuth.h"
 #endif
@@ -64,40 +68,77 @@ static bool parseIntValue(const std::string& value, int& out)
 ServerSideNetworkHandler::ServerSideNetworkHandler(Minecraft* minecraft, IRakNetInstance* raknetInstance)
 :	minecraft(minecraft),
 	raknetInstance(raknetInstance),
-	level(NULL)
+	level(NULL),
+	_netherLevel(NULL),
+	_endLevel(NULL),
+	_lastSessionCheckMs(0)
 {
 	allowIncomingConnections(false);
 	rakPeer = raknetInstance->getPeer();
 }
 
+namespace {
+	// Hears what happens in a dedicated server's nether or end level, and
+	// hands it on to the network handler along with which level it was.
+	class DimensionListener : public LevelListener
+	{
+	public:
+		DimensionListener(ServerSideNetworkHandler* handler, Level* level) : handler(handler), level(level) {}
+		void tileChanged(int x, int y, int z) { handler->tileChanged(level, x, y, z); }
+		void tileBrightnessChanged(int x, int y, int z) {}
+		void entityAdded(Entity* e) { handler->entityAdded(level, e); }
+		void entityRemoved(Entity* e) { handler->entityRemoved(level, e); }
+		void levelEvent(Player* source, int type, int x, int y, int z, int data) { handler->levelEvent(level, source, type, x, y, z, data); }
+		void tileEvent(int x, int y, int z, int b0, int b1) { handler->tileEvent(level, x, y, z, b0, b1); }
+	private:
+		ServerSideNetworkHandler* handler;
+		Level* level;
+	};
+}
+
 ServerSideNetworkHandler::~ServerSideNetworkHandler()
 {
+	raknetInstance->setBroadcastFilter(NULL);
 	if (level) {
 		level->removeListener(this);
 	}
 
 	for (unsigned int i = 0; i < _pendingPlayers.size(); ++i)
 		delete _pendingPlayers[i];
+
+	Level* others[2] = { _netherLevel, _endLevel };
+	for (int i = 0; i < 2; ++i) {
+		if (!others[i]) continue;
+		for (unsigned int j = 0; j < _dimensionListeners.size(); ++j)
+			others[i]->removeListener(_dimensionListeners[j]);
+		LevelStorage* storage = others[i]->getLevelStorage();
+		delete others[i];
+		delete storage;
+	}
+	for (unsigned int j = 0; j < _dimensionListeners.size(); ++j)
+		delete _dimensionListeners[j];
 }
 
 void ServerSideNetworkHandler::tileChanged(int x, int y, int z)
 {
-	//LOGI("tileChanged(%d, %d, %d)\n", x, y, z);
+	tileChanged(level, x, y, z);
+}
 
-	// broadcast change event
-	UpdateBlockPacket packet(x, y, z, level->getTile(x, y, z), level->getData(x, y, z));
+void ServerSideNetworkHandler::tileChanged(Level* from, int x, int y, int z)
+{
+	// broadcast change event (to the players in that level)
+	NetScope scope(scopeOf(from));
+	UpdateBlockPacket packet(x, y, z, from->getTile(x, y, z), from->getData(x, y, z));
 	RakNet::BitStream bitStream;
 	packet.write(&bitStream);
-	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, RakNet::UNASSIGNED_SYSTEM_ADDRESS, true);
+	sendToScope(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, rakPeer->GetMyGUID());
 }
 
 Packet* ServerSideNetworkHandler::getAddPacketFromEntity( Entity* entity ) {
 	if (entity->isMob() && !entity->isPlayer()) { //@fix: This code is duplicated. See if it can be unified.
-		if (minecraft->player) {
-			// I guess this should always be true, but it crashed somewhere in this
-			// function once and I only see this one as a potential problem
-			return new AddMobPacket((Mob*)entity);
-		}
+		// (this used to need minecraft->player, which a dedicated server never
+		// has: its clients never saw a single mob)
+		return new AddMobPacket((Mob*)entity);
 	}
 	else if (entity->isPlayer()) {
 
@@ -131,6 +172,11 @@ Packet* ServerSideNetworkHandler::getAddPacketFromEntity( Entity* entity ) {
 	return NULL;
 }
 void ServerSideNetworkHandler::entityAdded(Entity* e) {
+	entityAdded(level, e);
+}
+
+void ServerSideNetworkHandler::entityAdded(Level* from, Entity* e) {
+	NetScope scope(scopeOf(from));
 	Packet* packet = getAddPacketFromEntity(e);
 	if(packet != NULL) {
 		if (e->isMob() && !e->isPlayer()) {
@@ -146,6 +192,12 @@ void ServerSideNetworkHandler::entityAdded(Entity* e) {
 
 void ServerSideNetworkHandler::entityRemoved(Entity* e)
 {
+	entityRemoved(level, e);
+}
+
+void ServerSideNetworkHandler::entityRemoved(Level* from, Entity* e)
+{
+	NetScope scope(scopeOf(from));
 	if (!e->isPlayer()) { //@fix: This code MIGHT be duplicated. See if it can be unified.
 		RemoveEntityPacket packet(e->entityId);
 		redistributePacket(&packet, rakPeer->GetMyGUID());
@@ -160,11 +212,12 @@ void ServerSideNetworkHandler::redistributePacket(Packet* packet, const RakNet::
 	// broadcast the new player to all other players
 	RakNet::BitStream bitStream;
 	packet->write(&bitStream);
-	rakPeer->Send(&bitStream, packet->priority, packet->reliability, 0, fromPlayer, true);
+	sendToScope(&bitStream, packet->priority, packet->reliability, fromPlayer);
 }
 
 void ServerSideNetworkHandler::displayGameMessage(const std::string& message)
 {
+	NetScope scope(NetScope::ALL);   // whatever dimension it's about, everyone hears it
 #ifndef STANDALONE_SERVER
 	minecraft->gui.addMessage(message);
 #else
@@ -176,6 +229,7 @@ void ServerSideNetworkHandler::displayGameMessage(const std::string& message)
 
 void ServerSideNetworkHandler::broadcastChatMessage(const std::string& message)
 {
+	NetScope scope(NetScope::ALL);
 #ifndef STANDALONE_SERVER
 	minecraft->gui.addMessage(message);
 #endif
@@ -193,12 +247,32 @@ Player* ServerSideNetworkHandler::findPlayerByName(const std::string& name)
 	if (!level)
 		return NULL;
 	const std::string wanted = lowerString(name);
-	for (unsigned int i = 0; i < level->players.size(); ++i) {
-		Player* player = level->players[i];
-		if (lowerString(player->name) == wanted)
-			return player;
-	}
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l)
+		for (unsigned int i = 0; i < levels[l]->players.size(); ++i) {
+			Player* player = levels[l]->players[i];
+			if (lowerString(player->name) == wanted)
+				return player;
+		}
 	return NULL;
+}
+
+// Structures /find can look for. To add one, give its ChunkSource a
+// findNearestStructure case for a new STRUCTURE_ kind and add a line here.
+namespace {
+	enum { FIND_VILLAGE = 0 };   // villages have their own finder (findNearestVillage)
+	struct FindableStructure {
+		const char* name;          // what you type: /find <name> (a trailing "s" also works)
+		int kind;                 // ChunkSource::STRUCTURE_*, or FIND_VILLAGE
+		int searchRadius;         // blocks
+		const char* notFoundHint;
+	};
+	const FindableStructure FINDABLE_STRUCTURES[] = {
+		{ "village",    FIND_VILLAGE,                     10000,  "none within 10000 blocks; villages are in the overworld" },
+		{ "stronghold", ChunkSource::STRUCTURE_STRONGHOLD, 100000, "strongholds are in infinite overworlds" },
+		{ "fortress",   ChunkSource::STRUCTURE_FORTRESS,   5000,   "fortresses are in the nether" },
+	};
+	const int FINDABLE_STRUCTURE_COUNT = sizeof(FINDABLE_STRUCTURES) / sizeof(FINDABLE_STRUCTURES[0]);
 }
 
 bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::string& message)
@@ -208,25 +282,29 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 		return true;
 
 	const std::string command = lowerString(args[0]);
+	Level* level = player->level;   // (the dimension the player is in)
 	LevelStorage* storage = level ? level->getLevelStorage() : NULL;
-	const bool isSinglePlayerSession = level && !level->isClientSide && level->players.size() <= 1;
+	const bool isSinglePlayerSession = level && !level->isClientSide && totalPlayerCount() <= 1;
 	const bool noOperatorsConfigured = storage && !storage->hasOperators();
 	const bool playerIsOperator = isOperator(player);
 	const bool canBootstrapOps = (command == "op") && noOperatorsConfigured;
 
 	if (command == "help") {
-		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /findnearestvillage, /findneareststronghold, /findnearestfortress");
+		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /find <structure>");
 		return true;
 	}
 
 	if (command == "list") {
 		std::stringstream names;
 		names << "Players: ";
-		for (unsigned int i = 0; i < level->players.size(); ++i) {
-			if (i)
-				names << ", ";
-			names << level->players[i]->name;
-		}
+		std::vector<Level*> levels = allLevels();
+		int listed = 0;
+		for (unsigned int l = 0; l < levels.size(); ++l)
+			for (unsigned int i = 0; i < levels[l]->players.size(); ++i) {
+				if (listed++)
+					names << ", ";
+				names << levels[l]->players[i]->name;
+			}
 		player->displayClientMessage(names.str());
 		return true;
 	}
@@ -279,7 +357,10 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 			}
 			value = parsed;
 		}
-		level->setTime(value);
+		std::vector<Level*> levels = allLevels();
+		for (unsigned int l = 0; l < levels.size(); ++l)
+			levels[l]->setTime(value);
+		NetScope everyone(NetScope::ALL);
 		SetTimePacket packet(level->getTime());
 		raknetInstance->send(packet);
 		broadcastChatMessage("[Server] Time updated.");
@@ -313,39 +394,41 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 		return true;
 	}
 
-	if (command == "findneareststronghold" || command == "findnearestfortress") {
-		bool fortress = command == "findnearestfortress";
-		const char* what = fortress ? "fortress" : "stronghold";
+	if (command == "find" || command == "locate") {
+		std::string names;
+		for (int i = 0; i < FINDABLE_STRUCTURE_COUNT; ++i)
+			names += std::string(i ? "|" : "") + FINDABLE_STRUCTURES[i].name;
+		if (args.size() < 2) {
+			player->displayClientMessage("Usage: /find <" + names + ">");
+			return true;
+		}
+		const FindableStructure* what = NULL;
+		const std::string wanted = lowerString(args[1]);
+		for (int i = 0; i < FINDABLE_STRUCTURE_COUNT && !what; ++i)
+			if (wanted == FINDABLE_STRUCTURES[i].name || wanted == std::string(FINDABLE_STRUCTURES[i].name) + "s")
+				what = &FINDABLE_STRUCTURES[i];
+		if (!what) {
+			player->displayClientMessage("Unknown structure \"" + args[1] + "\". Try: " + names);
+			return true;
+		}
 		ChunkSource* chunkSource = level->getChunkSource();
 		int sx = 0, sy = 0, sz = 0;
-		const int searchRadius = fortress ? 5000 : 100000;
-		if (!chunkSource || !chunkSource->findNearestStructure(
-				fortress ? ChunkSource::STRUCTURE_FORTRESS : ChunkSource::STRUCTURE_STRONGHOLD,
-				(int)player->x, (int)player->z, searchRadius, sx, sy, sz)) {
-			player->displayClientMessage(fortress ? "No fortress found (fortresses are in the nether)."
-			                                      : "No stronghold found (strongholds are in infinite overworlds).");
+		const int px = (int)player->x, pz = (int)player->z;
+		bool found = false;
+		if (chunkSource) {
+			if (what->kind == FIND_VILLAGE)
+				found = chunkSource->findNearestVillage(px, pz, what->searchRadius, sx, sy, sz);
+			else
+				found = chunkSource->findNearestStructure(what->kind, px, pz, what->searchRadius, sx, sy, sz);
+		}
+		if (!found) {
+			player->displayClientMessage(std::string("No ") + what->name + " found (" + what->notFoundHint + ").");
 			return true;
 		}
 		const float ddx = (float)sx - player->x, ddz = (float)sz - player->z;
 		const int distance = (int)std::sqrt(ddx * ddx + ddz * ddz);
 		std::stringstream msg;
-		msg << "Nearest " << what << ": " << sx << " " << (sy + 1) << " " << sz << " (" << distance << " blocks away)";
-		player->displayClientMessage(msg.str());
-		return true;
-	}
-
-	if (command == "findnearestvillage") {
-		ChunkSource* chunkSource = level->getChunkSource();
-		int vx = 0, vy = 0, vz = 0;
-		const int searchRadius = 10000;
-		if (!chunkSource || !chunkSource->findNearestVillage((int)player->x, (int)player->z, searchRadius, vx, vy, vz)) {
-			player->displayClientMessage("No village found within 10000 blocks.");
-			return true;
-		}
-		const float ddx = (float)vx - player->x, ddz = (float)vz - player->z;
-		const int distance = (int)std::sqrt(ddx * ddx + ddz * ddz);
-		std::stringstream msg;
-		msg << "Nearest village: " << vx << " " << (vy + 1) << " " << vz << " (" << distance << " blocks away)";
+		msg << "Nearest " << what->name << ": " << sx << " " << (sy + 1) << " " << sz << " (" << distance << " blocks away)";
 		player->displayClientMessage(msg.str());
 		return true;
 	}
@@ -366,7 +449,9 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 				player->displayClientMessage("Usage: /tp <player> <target> or /tp [player] <x> <y> <z>");
 				return true;
 			}
-			target->moveTo(destination->x, destination->y, destination->z, target->yRot, target->xRot);
+			if (target->level != destination->level)
+				transferPlayer(target, destination->level->dimension->id, TRAVEL_KEEP_POSITION);
+			target->teleportTo(destination->x, destination->y - destination->heightOffset, destination->z);
 			return true;
 		}
 		if (args.size() == 4 || args.size() == 5) {
@@ -384,7 +469,7 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 				player->displayClientMessage("Usage: /tp <player> <target> or /tp [player] <x> <y> <z>");
 				return true;
 			}
-			target->moveTo((float)x + 0.5f, (float)y, (float)z + 0.5f, target->yRot, target->xRot);
+			target->teleportTo((float)x + 0.5f, (float)y, (float)z + 0.5f);
 			return true;
 		}
 		player->displayClientMessage("Usage: /tp <player> <target> or /tp [player] <x> <y> <z>");
@@ -405,38 +490,45 @@ void ServerSideNetworkHandler::onDisconnect(const RakNet::RakNetGUID& guid)
 	if (!level) return;
 	LOGI("onDisconnect\n");
 
-	const PlayerList& players = level->players;
-	for (unsigned int i = 0; i < players.size(); i++)
-	{
-		Player* player = players[i];
-
-		if (player->owner == guid)
-		{
-			std::string message = player->name;
-			message += " disconnected from the game";
-			displayGameMessage(message);
-
-			// Save the player's state (health, food, inventory, position)
-			level->getLevelStorage()->saveServerPlayer(player);
-
-			//RemoveEntityPacket packet(player->entityId);
-			//raknetInstance->send(packet);
-			player->reallyRemoveIfPlayer = true;
-			level->removeEntity(player);
-			//level->removePlayer(player);
-
-			_lastMoveStateByEntityId.erase(player->entityId);
-			_lastPlayerSaveMsByGuid.erase(guid.ToString());
-
-			LOGI("&e@disc: %p", player);
-
-			break;
+	// still logging in: just forget them
+	for (unsigned int i = 0; i < _pendingPlayers.size(); ++i) {
+		if (_pendingPlayers[i]->owner == guid) {
+			releaseAccountSession(_pendingPlayers[i]);
+			delete _pendingPlayers[i];
+			_pendingPlayers.erase(_pendingPlayers.begin() + i);
+			return;
 		}
 	}
+
+	Player* player = getPlayer(guid);
+	if (!player) return;
+	Level* playerLevel = player->level;
+	NetScope scope(scopeOf(playerLevel));
+
+	std::string message = player->name;
+	message += " disconnected from the game";
+	displayGameMessage(message);
+
+	// Save the player's state (health, food, inventory, position, dimension)
+	playerLevel->getLevelStorage()->saveServerPlayer(player);
+	releaseAccountSession(player);
+
+	//RemoveEntityPacket packet(player->entityId);
+	//raknetInstance->send(packet);
+	player->reallyRemoveIfPlayer = true;
+	playerLevel->removeEntity(player);
+	//level->removePlayer(player);
+
+	_lastMoveStateByEntityId.erase(player->entityId);
+	_portalByEntityId.erase(player->entityId);
+	_lastPlayerSaveMsByGuid.erase(guid.ToString());
+
+	LOGI("&e@disc: %p", player);
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, LoginPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 	if (!_allowIncoming) return;
 
@@ -466,13 +558,30 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, LoginPac
 		                         packet->clientName.C_String(), canonicalName, uuid)) {
 			authenticatedName = canonicalName;
 			authenticatedUuid = uuid;
-			if (findPlayerByName(authenticatedName) != NULL)
-				loginStatus = LoginStatus::Failed_AlreadyConnected;
 		} else {
 			loginStatus = LoginStatus::Failed_NotAuthenticated;
 		}
 	}
 #endif
+
+	//
+	// One account (or, without accounts, one name) can only be playing once:
+	// the newest login wins, and whoever was already playing as it is kicked
+	// ("logged in from another location"). The host of a game from the client
+	// can't be kicked, so then it's the newcomer who's turned away.
+	//
+	if (LoginStatus::Success == loginStatus) {
+		if (minecraft->player && minecraft->player->owner == rakPeer->GetMyGUID()
+				&& lowerString(minecraft->player->name) == lowerString(authenticatedName)) {
+			loginStatus = LoginStatus::Failed_AlreadyConnected;
+		} else {
+			while (Player* existing = findPlayerByAccount(authenticatedName, authenticatedUuid, true)) {
+				if (existing->owner == source) break;
+				LOGI("%s logged in again: kicking the old session\n", authenticatedName.c_str());
+				kickPlayer(existing, LoginStatus::Kicked_LoggedInElsewhere);
+			}
+		}
+	}
 
 	RakNet::BitStream bitStream;
 	LoginStatusPacket(loginStatus).write(&bitStream);
@@ -490,6 +599,13 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, LoginPac
 	newPlayer->owner = source;
 	newPlayer->name = authenticatedName;
 	newPlayer->uuid = authenticatedUuid;
+#ifdef STANDALONE_SERVER
+	// and the account is ours now, on every server sharing the accounts database
+	if (!authenticatedUuid.empty()) {
+		std::string token = AccountAuth::claimSession(minecraft->accountsDbPath, authenticatedUuid, _serverId);
+		if (!token.empty()) _accountSessions[authenticatedUuid] = token;
+	}
+#endif
 
 	// Load previously saved state (position, health, food, inventory)
 	LOGI("[Server] Calling loadServerPlayer for %s, player ptr=%p", newPlayer->name.c_str(), newPlayer);
@@ -546,6 +662,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, LoginPac
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ReadyPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	if (packet->type == ReadyPacket::READY_CLIENTGENERATION)
@@ -565,6 +682,22 @@ void ServerSideNetworkHandler::onReady_ClientGeneration(const RakNet::RakNetGUID
 	}
 	// Create a bitstream that can be used by everyone (after ::reset() )
 	RakNet::BitStream bitStream;
+
+	// Players come back in the dimension they left in. The client starts out
+	// in the overworld, so tell it first, before anything about the level.
+	Level* level = this->level;
+	if (hasSeparateDimensions() && newPlayer->dimension != Dimension::NORMAL) {
+		if (Level* saved = getDimensionLevel(newPlayer->dimension, true)) {
+			level = saved;
+			ChangeDimensionPacket(newPlayer->dimension, newPlayer->x, newPlayer->y - newPlayer->heightOffset, newPlayer->z,
+			                      newPlayer->yRot, newPlayer->xRot).write(&bitStream);
+			rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
+			bitStream.Reset();
+		}
+	}
+	if (level == this->level) newPlayer->dimension = level->dimension->id;
+	newPlayer->level = level;
+	NetScope scope(scopeOf(level));
 
 	// send level info
 	SetTimePacket(level->getTime()).write(&bitStream);
@@ -634,10 +767,10 @@ void ServerSideNetworkHandler::onReady_ClientGeneration(const RakNet::RakNetGUID
 	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
 	*/
 
-	// broadcast the new player to all other players
+	// broadcast the new player to all other players (in this dimension)
 	bitStream.Reset();
 	AddPlayerPacket(newPlayer).write(&bitStream);
-	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, true);
+	sendToScope(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, source);
 }
 
 //
@@ -645,6 +778,8 @@ void ServerSideNetworkHandler::onReady_ClientGeneration(const RakNet::RakNetGUID
 //
 void ServerSideNetworkHandler::onReady_RequestedChunks(const RakNet::RakNetGUID& source)
 {
+	Level* level = levelFor(source);
+	if (!level) return;
 	RakNet::BitStream bitStream;
 	// Send all TileEntities to the new player
 	for (unsigned int i = 0; i < level->tileEntities.size(); ++i) {
@@ -662,6 +797,7 @@ void ServerSideNetworkHandler::onReady_RequestedChunks(const RakNet::RakNetGUID&
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MovePlayerPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	// A connection may only move the player entity it owns — never trust the
@@ -677,6 +813,16 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MovePlay
 
 	const unsigned int nowMs = RakNet::GetTimeMS();
 	PlayerMoveState& moveState = _lastMoveStateByEntityId[entity->entityId];
+	ServerPlayer* serverPlayer = (player != minecraft->player) ? (ServerPlayer*)player : NULL;
+	if (serverPlayer && serverPlayer->teleported) {
+		// we moved them (pearl, /tp, another dimension): that's where they are
+		// now, whatever their client said before it heard about it
+		serverPlayer->teleported = false;
+		moveState.x = entity->x;
+		moveState.y = entity->y - entity->heightOffset;
+		moveState.z = entity->z;
+		moveState.lastMoveMs = nowMs;
+	}
 	if (moveState.lastMoveMs == 0) {
 		// First move seen for this entity this session - seed state instead of
 		// validating against (0,0,0).
@@ -706,7 +852,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MovePlay
 	if (!accepted) {
 		// Don't relay the rejected position to other clients; snap the sender
 		// back to its last validated spot instead.
-		MovePlayerPacket correction(entity->entityId, moveState.x, moveState.y, moveState.z, entity->yRot, entity->xRot);
+		MovePlayerPacket correction(entity->entityId, moveState.x, moveState.y, moveState.z, entity->xRot, entity->yRot);
 		RakNet::BitStream bitStream;
 		correction.write(&bitStream);
 		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
@@ -735,6 +881,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, MovePlay
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RemoveBlockPacket* packet){
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Player* player = getPlayer(source);
@@ -763,6 +910,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RemoveBl
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RequestChunkPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level)
         return;
 
@@ -799,6 +947,13 @@ void ServerSideNetworkHandler::levelGenerated( Level* level )
 	}
 	
 	level->addListener(this);
+#ifdef STANDALONE_SERVER
+	// Minecraft::level is the overworld; the others get levels of their own
+	if (level->dimension->id != Dimension::NORMAL)
+		level->changeDimension(Dimension::NORMAL);
+	raknetInstance->setBroadcastFilter(this);
+	_serverId = AccountAuth::newServerId();
+#endif
 #ifndef STANDALONE_SERVER
 	allowIncomingConnections(minecraft->options.serverVisible);
 #else
@@ -808,6 +963,7 @@ void ServerSideNetworkHandler::levelGenerated( Level* level )
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerEquipmentPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Player* player = getPlayer(source);
@@ -830,6 +986,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerEq
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerArmorEquipmentPacket* packet) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
     if (!level) return;
 
     Player* player = getPlayer(source);
@@ -841,6 +998,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerAr
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, InteractPacket* packet) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Entity* src = level->getEntity(packet->sourceId);
@@ -863,6 +1021,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, Interact
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AnimatePacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level)
         return;
 
@@ -890,6 +1049,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AnimateP
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, UseItemPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	LOGI("UseItemPacket\n");
@@ -923,6 +1083,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, UseItemP
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, EntityEventPacket* packet) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	if (Entity* e = level->getEntity(packet->entityId))
@@ -931,6 +1092,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, EntityEv
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerActionPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 	LOGI("PlayerActionPacket\n");
 	Entity* entity = level->getEntity(packet->entityId);
@@ -948,6 +1110,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerAc
 
 void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, RespawnPacket* packet )
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	// Apply respawn to the player that sent the packet (authoritative owner lookup).
@@ -968,7 +1131,13 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, Respawn
 		raknetInstance->send(source, hp);
 		SetFoodDataPacket fp(p->foodData.getHunger(), p->foodData.getSaturation());
 		raknetInstance->send(source, fp);
-		break;
+
+		redistributePacket(packet, source);
+
+		// died in the nether or the end: home to the overworld
+		if (hasSeparateDimensions() && p->level->dimension->id != Dimension::NORMAL)
+			transferPlayer(p, Dimension::NORMAL, TRAVEL_HOME);
+		return;
 	}
 
 	redistributePacket(packet, source);
@@ -976,6 +1145,7 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, Respawn
 
 void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SendInventoryPacket* packet )
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Entity* entity = level->getEntity(packet->entityId);
@@ -1014,6 +1184,7 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SendInv
 
 void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, DropItemPacket* packet )
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Entity* entity = level->getEntity(packet->entityId);
@@ -1025,6 +1196,7 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, DropIte
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChatPacket* packet)
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level || !packet)
 		return;
 
@@ -1055,6 +1227,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChatPack
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ContainerClosePacket* packet) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Player* p = findPlayer(level, &source);
@@ -1065,6 +1238,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, Containe
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ContainerSetSlotPacket* packet) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	if (!level) return;
 
 	Player* p = findPlayer(level, &source);
@@ -1094,6 +1268,7 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, Containe
 
 void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SetHealthPacket* packet )
 {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	for (unsigned int i = 0; i < level->players.size(); ++i) {
 		Player* p = level->players[i];
 		if (p->owner == source) {
@@ -1108,6 +1283,7 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SetHeal
 }
 
 void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SignUpdatePacket* packet ) {
+	Level* level = levelFor(source);   // (the dimension the sender is in)
 	redistributePacket(packet, source);
 	if (!level)
 		return;
@@ -1153,18 +1329,437 @@ Player* ServerSideNetworkHandler::popPendingPlayer( const RakNet::RakNetGUID& so
 
 void ServerSideNetworkHandler::levelEvent( Player* source, int type, int x, int y, int z, int data )
 {
+	levelEvent(level, source, type, x, y, z, data);
+}
+
+void ServerSideNetworkHandler::levelEvent(Level* from, Player* source, int type, int x, int y, int z, int data)
+{
+	NetScope scope(scopeOf(from));
 	LevelEventPacket packet(type, x, y, z, data);
 	redistributePacket(&packet, source? source->owner : rakPeer->GetMyGUID());
 }
 
 void ServerSideNetworkHandler::tileEvent( int x, int y, int z, int b0, int b1 )
 {
+	tileEvent(level, x, y, z, b0, b1);
+}
+
+void ServerSideNetworkHandler::tileEvent(Level* from, int x, int y, int z, int b0, int b1)
+{
+	NetScope scope(scopeOf(from));
 	TileEventPacket packet(x, y, z, b0, b1);
 	raknetInstance->send(packet);
 }
 
 Player* ServerSideNetworkHandler::getPlayer( const RakNet::RakNetGUID& source ) {
-    for (unsigned int i = 0; i < level->players.size(); ++i)
-        if (source == level->players[i]->owner) return level->players[i];
-    return NULL;
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l)
+		for (unsigned int i = 0; i < levels[l]->players.size(); ++i)
+			if (source == levels[l]->players[i]->owner) return levels[l]->players[i];
+	return NULL;
+}
+
+//
+// Dimensions
+//
+bool ServerSideNetworkHandler::hasSeparateDimensions() const
+{
+#ifdef STANDALONE_SERVER
+	return true;
+#else
+	return false;   // a hosted game swaps its one level over (see hostChangedDimension)
+#endif
+}
+
+std::vector<Level*> ServerSideNetworkHandler::allLevels()
+{
+	std::vector<Level*> levels;
+	if (level) levels.push_back(level);
+	if (_netherLevel) levels.push_back(_netherLevel);
+	if (_endLevel) levels.push_back(_endLevel);
+	return levels;
+}
+
+int ServerSideNetworkHandler::totalPlayerCount()
+{
+	int n = 0;
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l)
+		n += (int)levels[l]->players.size();
+	return n;
+}
+
+int ServerSideNetworkHandler::scopeOf(Level* from)
+{
+	if (!hasSeparateDimensions() || !from) return NetScope::ALL;
+	return from->dimension->id;
+}
+
+Level* ServerSideNetworkHandler::levelFor(const RakNet::RakNetGUID& source)
+{
+	if (!level) return NULL;
+	Player* player = getPlayer(source);
+	return (player && player->level) ? player->level : level;
+}
+
+int ServerSideNetworkHandler::packetScope(const RakNet::RakNetGUID& source)
+{
+	if (!hasSeparateDimensions() || !level) return NetScope::ALL;
+	Player* player = getPlayer(source);
+	return player ? scopeOf(player->level) : NetScope::ALL;
+}
+
+void ServerSideNetworkHandler::getClientsIn(int dimension, std::vector<RakNet::RakNetGUID>& out)
+{
+	const RakNet::RakNetGUID me = rakPeer->GetMyGUID();
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l) {
+		if (levels[l]->dimension->id != dimension) continue;
+		for (unsigned int i = 0; i < levels[l]->players.size(); ++i) {
+			Player* p = levels[l]->players[i];
+			// (a player on the way to another level already points at it)
+			if (p->owner != me && p->level == levels[l])
+				out.push_back(p->owner);
+		}
+	}
+}
+
+void ServerSideNetworkHandler::sendToScope(RakNet::BitStream* bitStream, PacketPriority priority, PacketReliability reliability, const RakNet::RakNetGUID& except)
+{
+	if (!hasSeparateDimensions() || NetScope::current() == NetScope::ALL) {
+		rakPeer->Send(bitStream, priority, reliability, 0, except, true);
+		return;
+	}
+	std::vector<RakNet::RakNetGUID> clients;
+	getClientsIn(NetScope::current(), clients);
+	for (unsigned int i = 0; i < clients.size(); ++i)
+		if (clients[i] != except)
+			rakPeer->Send(bitStream, priority, reliability, 0, clients[i], false);
+}
+
+Level* ServerSideNetworkHandler::getDimensionLevel(int dimension, bool create)
+{
+	if (dimension == Dimension::NORMAL || !hasSeparateDimensions()) return level;
+	Level** slot = (dimension == Dimension::NETHER) ? &_netherLevel : (dimension == Dimension::END) ? &_endLevel : NULL;
+	if (!slot || !level) return NULL;
+	if (*slot || !create) return *slot;
+
+	LevelStorage* storage = level->getLevelStorage() ? level->getLevelStorage()->openAnother() : NULL;
+	if (!storage) return NULL;
+
+	LOGI("Creating the level for dimension %d\n", dimension);
+	LevelData dimensionData = *level->getLevelData();
+	dimensionData.setDimension(dimension);
+	Level* created = new ServerLevel(storage, dimensionData.getLevelName(),
+		LevelSettings(level->getSeed(), dimensionData.getGameType(), dimensionData.getWorldType()),
+		SharedConstants::GeneratorVersion, DimensionFactory::createDefaultDimension(&dimensionData));
+	created->writesLevelData = false;   // level.dat is the overworld's
+	*created->getLevelData() = dimensionData;
+	created->raknetInstance = raknetInstance;
+	created->difficulty = level->difficulty;
+	created->setTime(level->getTime());
+	{
+		NetScope scope(dimension);
+		created->loadEntities();
+	}
+	DimensionListener* listener = new DimensionListener(this, created);
+	_dimensionListeners.push_back(listener);
+	created->addListener(listener);
+	*slot = created;
+	return created;
+}
+
+void ServerSideNetworkHandler::tick()
+{
+	if (!level) return;
+#ifdef STANDALONE_SERVER
+	checkAccountSessions();
+#endif
+	if (!hasSeparateDimensions()) return;
+
+	// the overworld was ticked by Minecraft::tick; now the others
+	Level* others[2] = { _netherLevel, _endLevel };
+	for (int i = 0; i < 2; ++i) {
+		Level* l = others[i];
+		if (!l) continue;
+		NetScope scope(l->dimension->id);
+		l->setTime(level->getTime());
+		l->difficulty = level->difficulty;
+		l->tickEntities();
+		l->tick();
+	}
+
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int i = 0; i < levels.size(); ++i)
+		tickPortals(levels[i]);
+}
+
+// Like Minecraft::tickPortal, for every remote player on a dedicated server.
+void ServerSideNetworkHandler::tickPortals(Level* from)
+{
+	if (!Tile::portalTile) return;
+	const int endPortal = Tile::endPortal ? Tile::endPortal->id : -1;
+	const RakNet::RakNetGUID me = rakPeer->GetMyGUID();
+
+	// (copy: travelling changes the list)
+	PlayerList players = from->players;
+	for (unsigned int i = 0; i < players.size(); ++i) {
+		Player* p = players[i];
+		if (p->owner == me || p->removed || p->level != from) continue;
+
+		bool inPortal = false, inEndPortal = false;
+		const AABB& bb = p->bb;
+		for (int x = Mth::floor(bb.x0 + 0.001f); x <= Mth::floor(bb.x1 - 0.001f); ++x)
+			for (int y = Mth::floor(bb.y0 + 0.001f); y <= Mth::floor(bb.y1 - 0.001f); ++y)
+				for (int z = Mth::floor(bb.z0 + 0.001f); z <= Mth::floor(bb.z1 - 0.001f); ++z) {
+					int t = from->getTile(x, y, z);
+					if (t == Tile::portalTile->id) inPortal = true;
+					else if (t == endPortal) inEndPortal = true;
+				}
+		// nether portals don't work in the end
+		if (from->dimension->id == Dimension::END) inPortal = false;
+
+		PortalState& state = _portalByEntityId[p->entityId];
+		if (inEndPortal) {
+			// end portals take you straight away
+			if (state.cooldown) continue;
+			state.ticks = 0;
+			state.cooldown = true;
+			if (from->dimension->id == Dimension::END)
+				transferPlayer(p, Dimension::NORMAL, TRAVEL_HOME);
+			else
+				transferPlayer(p, Dimension::END, TRAVEL_END_PORTAL);
+			continue;
+		}
+		if (!inPortal) {
+			state.ticks = 0;
+			state.cooldown = false;
+			continue;
+		}
+		if (state.cooldown) continue;
+
+		// 4 seconds in survival like Java, half a second in creative
+		const int needed = p->abilities.instabuild ? 10 : 80;
+		if (++state.ticks >= needed) {
+			state.ticks = 0;
+			state.cooldown = true;
+			transferPlayer(p, from->dimension->id == Dimension::NETHER ? Dimension::NORMAL : Dimension::NETHER, TRAVEL_NETHER_PORTAL);
+		}
+	}
+}
+
+void ServerSideNetworkHandler::transferPlayer(Player* player, int dimension, TravelMode mode)
+{
+	Level* from = player->level;
+	Level* to = getDimensionLevel(dimension, true);
+	if (!from || !to || to == from || player->owner == rakPeer->GetMyGUID()) return;
+	LOGI("%s is going to dimension %d\n", player->name.c_str(), dimension);
+
+	// where they come out (building portals and platforms as needed, which
+	// the players already over there get to see)
+	float x = player->x, y = player->y - player->heightOffset, z = player->z;
+	float yRot = player->yRot;
+	{
+		NetScope scope(scopeOf(to));
+		switch (mode) {
+			case TRAVEL_NETHER_PORTAL:
+				DimensionTravel::netherPortalExit(to, from->dimension->id, player->x, player->z, x, y, z);
+				break;
+			case TRAVEL_END_PORTAL:
+				DimensionTravel::endArrival(to, x, y, z);
+				yRot = -90;   // facing the island
+				break;
+			case TRAVEL_HOME:
+				DimensionTravel::homeSpot(to, player, x, y, z);
+				break;
+			case TRAVEL_KEEP_POSITION:
+				break;
+		}
+	}
+
+	// whatever they had open stays behind
+	if (player != minecraft->player && player->containerMenu)
+		static_cast<ServerPlayer*>(player)->closeContainer();
+
+	// out of the old level: the players there see them go (but they don't:
+	// they already point at the new level, so getClientsIn leaves them out)
+	player->level = to;
+	{
+		NetScope scope(scopeOf(from));
+		from->detachPlayer(player);
+	}
+
+	player->dimension = dimension;
+	player->removed = false;
+	player->Player::teleportTo(x, y, z);   // (just the move: the client hears of it from ChangeDimensionPacket)
+	player->yRot = player->yRotO = yRot;
+	if (player != minecraft->player)
+		static_cast<ServerPlayer*>(player)->teleported = true;   // (the move check starts over from here)
+
+	// tell their client first, so all that follows lands in the new level
+	RakNet::BitStream bitStream;
+	ChangeDimensionPacket(dimension, x, y, z, yRot, player->xRot).write(&bitStream);
+	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, player->owner, false);
+
+	{
+		NetScope scope(scopeOf(to));
+		to->addEntity(player);
+		sendLevelContents(player, to);
+
+		// and the players already there see them arrive
+		bitStream.Reset();
+		AddPlayerPacket(player).write(&bitStream);
+		sendToScope(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, player->owner);
+		if (player->getArmorTypeHash()) {
+			bitStream.Reset();
+			PlayerArmorEquipmentPacket(player).write(&bitStream);
+			sendToScope(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, player->owner);
+		}
+	}
+
+	PortalState& state = _portalByEntityId[player->entityId];
+	state.ticks = 0;
+	state.cooldown = true;   // (until they step out of the portal they arrive in)
+
+	if (to->getLevelStorage())
+		to->getLevelStorage()->saveServerPlayer(player);
+}
+
+void ServerSideNetworkHandler::sendLevelContents(Player* player, Level* in)
+{
+	RakNet::BitStream bitStream;
+	const RakNet::RakNetGUID& target = player->owner;
+
+	for (unsigned int i = 0; i < in->players.size(); ++i) {
+		Player* other = in->players[i];
+		if (other == player) continue;
+		bitStream.Reset();
+		AddPlayerPacket(other).write(&bitStream);
+		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, target, false);
+		if (other->getArmorTypeHash()) {
+			bitStream.Reset();
+			PlayerArmorEquipmentPacket(other).write(&bitStream);
+			rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, target, false);
+		}
+	}
+
+	for (unsigned int i = 0; i < in->entities.size(); ++i) {
+		Entity* e = in->entities[i];
+		if (e->removed || e->isPlayer()) continue;
+		if (Packet* packet = getAddPacketFromEntity(e)) {
+			bitStream.Reset();
+			packet->write(&bitStream);
+			rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, target, false);
+			delete packet;
+		}
+	}
+	// (tile entities follow once the client has its chunks: onReady_RequestedChunks)
+}
+
+// The host (singleplayer, or a LAN game hosted from the client) went through
+// a portal: its one level is the new dimension now, so everyone else comes too.
+void ServerSideNetworkHandler::hostChangedDimension()
+{
+	if (!level || !minecraft->player) return;
+	Player* host = minecraft->player;
+	const RakNet::RakNetGUID me = rakPeer->GetMyGUID();
+	const int dimension = level->dimension->id;
+
+	PlayerList players = level->players;
+	for (unsigned int i = 0; i < players.size(); ++i) {
+		Player* p = players[i];
+		if (p == host || p->owner == me) continue;
+		p->dimension = dimension;
+		p->teleportTo(host->x, host->y - host->heightOffset, host->z);
+
+		RakNet::BitStream bitStream;
+		ChangeDimensionPacket(dimension, host->x, host->y - host->heightOffset, host->z, p->yRot, p->xRot).write(&bitStream);
+		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, p->owner, false);
+		sendLevelContents(p, level);
+	}
+}
+
+void ServerSideNetworkHandler::onShutdown()
+{
+	Level* others[2] = { _netherLevel, _endLevel };
+	for (int i = 0; i < 2; ++i) {
+		Level* l = others[i];
+		if (!l) continue;
+		if (LevelStorage* storage = l->getLevelStorage())
+			for (unsigned int j = 0; j < l->players.size(); ++j)
+				storage->saveServerPlayer(l->players[j]);
+		if (ChunkSource* cs = l->getChunkSource()) cs->saveAll(false);
+		l->saveGame();
+	}
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l)
+		for (unsigned int j = 0; j < levels[l]->players.size(); ++j)
+			releaseAccountSession(levels[l]->players[j]);
+}
+
+//
+// One session per account
+//
+Player* ServerSideNetworkHandler::findPlayerByAccount(const std::string& name, const std::string& uuid, bool pending)
+{
+	const std::string wantedName = lowerString(name);
+	std::vector<Player*> candidates;
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l)
+		candidates.insert(candidates.end(), levels[l]->players.begin(), levels[l]->players.end());
+	if (pending)
+		candidates.insert(candidates.end(), _pendingPlayers.begin(), _pendingPlayers.end());
+
+	for (unsigned int i = 0; i < candidates.size(); ++i) {
+		Player* p = candidates[i];
+		if (p == minecraft->player) continue;
+		if (!uuid.empty() && !p->uuid.empty() ? p->uuid == uuid : lowerString(p->name) == wantedName)
+			return p;
+	}
+	return NULL;
+}
+
+void ServerSideNetworkHandler::kickPlayer(Player* player, int loginStatus)
+{
+	const RakNet::RakNetGUID guid = player->owner;
+
+	// tell them why (the client shows it as soon as it arrives)
+	RakNet::BitStream bitStream;
+	LoginStatusPacket(loginStatus).write(&bitStream);
+	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, guid, false);
+
+	// out of the game, saved (closing a connection ourselves doesn't report it back)
+	onDisconnect(guid);
+	rakPeer->CloseConnection(guid, true, 0, LOW_PRIORITY);
+}
+
+void ServerSideNetworkHandler::releaseAccountSession(Player* player)
+{
+#ifdef STANDALONE_SERVER
+	if (!player || player->uuid.empty()) return;
+	std::map<std::string, std::string>::iterator it = _accountSessions.find(player->uuid);
+	if (it == _accountSessions.end()) return;
+	AccountAuth::releaseSession(minecraft->accountsDbPath, it->first, it->second);
+	_accountSessions.erase(it);
+#endif
+}
+
+// Every few seconds: has anyone here logged in on another server since?
+void ServerSideNetworkHandler::checkAccountSessions()
+{
+#ifdef STANDALONE_SERVER
+	if (_accountSessions.empty() || minecraft->accountsDbPath.empty()) return;
+	const unsigned int nowMs = RakNet::GetTimeMS();
+	if (nowMs - _lastSessionCheckMs < 3000) return;
+	_lastSessionCheckMs = nowMs;
+
+	std::vector<std::string> taken = AccountAuth::findTakenOverSessions(minecraft->accountsDbPath, _accountSessions);
+	for (unsigned int i = 0; i < taken.size(); ++i) {
+		_accountSessions.erase(taken[i]);   // (theirs now: leave the row alone)
+		if (Player* p = findPlayerByAccount("", taken[i], true)) {
+			LOGI("%s logged in on another server: kicking\n", p->name.c_str());
+			kickPlayer(p, LoginStatus::Kicked_LoggedInElsewhere);
+		}
+	}
+#endif
 }

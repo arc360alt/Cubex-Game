@@ -43,6 +43,10 @@ public:
 	virtual void stopSleepInBed(bool forcefulWakeUp, bool updateLevelList, bool saveRespawnPoint);
 
 	void completeUsingItem();
+
+	void teleportTo(float x, float y, float z);
+	// set by teleportTo until the network handler has caught up with it
+	bool teleported;
 private:
 	void nextContainerCounter();
 	void setContainerMenu( BaseContainerMenu* menu );

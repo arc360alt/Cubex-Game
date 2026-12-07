@@ -51,6 +51,7 @@ GameRenderer::GameRenderer( Minecraft* mc )
 	thirdTilt(0), thirdTiltO(0),
 
 	fogBr(0), fogBrO(0),
+	caveDarkO(0), caveDark(0),
 
 	fr(0), fg(0), fb(0),
 	_rotX(0), _rotY(0),
@@ -826,6 +827,26 @@ void GameRenderer::tick(int nTick, int maxTick) {
     float fogBrT = brr * (1 - whiteness) + whiteness;
     fogBr += (fogBrT - fogBr) * 0.01f;
 
+    // Underground the background goes black (so the blue sky can't show
+    // through seams in the terrain). Only count as underground when well
+    // below the surface, not just under a leaf or an overhang, and fade in
+    // and out over about half a second: switching it every frame made the
+    // whole sky strobe when jumping or walking near trees.
+    caveDarkO = caveDark;
+    {
+        Level* level = mc->level;
+        Mob* p = mc->cameraTargetPlayer;
+        float target = 0;
+        if (!level->dimension->hasCeiling && !(mc->options.isFlying && mc->player->noPhysics)) {
+            int px = Mth::floor(p->x), pz = Mth::floor(p->z);
+            int eyeY = Mth::floor(p->y + p->heightOffset * 0.5f);
+            if (eyeY < level->getHeightmap(px, pz) - 4 && !level->isSkyLit(px, eyeY, pz))
+                target = 1;
+        }
+        caveDark += (target - caveDark) * 0.15f;
+        if (std::abs(target - caveDark) < 0.001f) caveDark = target;
+    }
+
     _tick++;
 
     itemInHandRenderer->tick();
@@ -870,20 +891,11 @@ void GameRenderer::setupClearColor(float a) {
         fr = 0.6f;
         fg = 0.1f;
         fb = 0.00f;
-    } else if (!level->dimension->hasCeiling && !(mc->options.isFlying && mc->player->noPhysics) &&
-               !level->isSkyLit(Mth::floor(player->x),
-                                Mth::floor(player->y + player->heightOffset * 0.5f),
-                                Mth::floor(player->z))) {
-        // Underground: no sky visible, use black background so block light on geometry
-        // doesn't cause blue sky to flash through geometry seams.
-        fr = 0.0f;
-        fg = 0.0f;
-        fb = 0.0f;
-        glClearColor(fr, fg, fb, 1.0f);
-        return;
     }
 
     float brr = fogBrO + (fogBr - fogBrO) * a;
+    if (!player->isUnderLiquid(Material::water) && !player->isUnderLiquid(Material::lava))
+        brr *= 1 - (caveDarkO + (caveDark - caveDarkO) * a);   // underground: fade to black (see tick)
     fr *= brr;
     fg *= brr;
     fb *= brr;

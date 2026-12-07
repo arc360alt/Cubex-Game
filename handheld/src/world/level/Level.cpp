@@ -52,7 +52,8 @@ Level::Level(LevelStorage* levelStorage, const std::string& levelName, const Lev
 	raknetInstance(0),
 	updatingTileEntities(false),
 	allPlayersAreSleeping(false),
-	_nightMode(false)
+	_nightMode(false),
+	writesLevelData(true)
 {
     _init(levelName, settings, generatorVersion, fixedDimension);
 }
@@ -581,7 +582,21 @@ int Level::getTopTileY(int x, int z) {
 //}
 
 void Level::saveLevelData() {
-	levelStorage->saveLevelData(levelData, &players);
+	if (writesLevelData)
+		levelStorage->saveLevelData(levelData, &players);
+}
+
+void Level::detachPlayer(Player* player)
+{
+	Util::remove(players, player);
+	EntityList::iterator it = std::find(entities.begin(), entities.end(), (Entity*)player);
+	if (it == entities.end()) return;
+	entities.erase(it);
+	if (player->inChunk && hasChunk(player->xChunk, player->zChunk))
+		getChunk(player->xChunk, player->zChunk)->removeEntity(player);
+	player->inChunk = false;
+	entityIdLookup.erase(player->entityId);
+	entityRemoved(player);
 }
 
 //    bool pauseSave(int step) {
@@ -2339,7 +2354,10 @@ void Level::changeDimension(int dimensionId)
 	levelData.setDimension((dimensionId == Dimension::NETHER || dimensionId == Dimension::END) ? dimensionId : Dimension::NORMAL);
 	dimension = DimensionFactory::createDefaultDimension(&levelData);
 	dimension->init(this);
-	_chunkSource = createChunkSource(); // also points storage at the new dimension's folder
+	// Level's own: multiplayer clients override createChunkSource() to make
+	// none, but they generate terrain from the seed just like this (the server
+	// only sends the chunks near the player)
+	_chunkSource = Level::createChunkSource(); // also points storage at the new dimension's folder
 
 	loadEntities();
 	updateSkyBrightness();

@@ -1,6 +1,7 @@
 #include "RakNetInstance.h"
 #include "Packet.h"
 #include "NetEventCallback.h"
+#include "NetScope.h"
 #include "../raknet/RakPeerInterface.h"
 #include "../raknet/BitStream.h"
 #include "../raknet/MessageIdentifiers.h"
@@ -18,7 +19,8 @@ RakNetInstance::RakNetInstance()
 	pingPort(0),
 	lastPingTime(0),
 	_isServer(false),
-	_isLoggedIn(false)
+	_isLoggedIn(false),
+	_broadcastFilter(NULL)
 {
 	rakPeer = RakNet::RakPeerInterface::GetInstance();
 	rakPeer->SetTimeoutTime(20000, RakNet::UNASSIGNED_SYSTEM_ADDRESS);
@@ -230,6 +232,7 @@ void RakNetInstance::runEvents(NetEventCallback* callback)
 
 					if (Packet* packet = MinecraftPackets::createPacket(packetId)) {
 						packet->read(&activeBitStream);
+						NetScope scope(callback->packetScope(currentEvent->guid));
 						packet->handle(currentEvent->guid, callback);
 						delete packet;
 					}
@@ -270,6 +273,14 @@ void RakNetInstance::send(Packet& packet) {
 	packet.write(&bitStream);
 	if (_isServer)
 	{
+		if (_broadcastFilter && NetScope::current() != NetScope::ALL) {
+			// only the clients in the dimension being worked on
+			std::vector<RakNet::RakNetGUID> clients;
+			_broadcastFilter->getClientsIn(NetScope::current(), clients);
+			for (unsigned int i = 0; i < clients.size(); ++i)
+				rakPeer->Send(&bitStream, packet.priority, packet.reliability, 0, clients[i], false);
+			return;
+		}
 		// broadcast to all connected clients
 		rakPeer->Send(&bitStream, packet.priority, packet.reliability, 0, RakNet::UNASSIGNED_SYSTEM_ADDRESS, true);
 	}

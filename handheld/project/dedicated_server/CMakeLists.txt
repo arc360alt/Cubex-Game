@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 2.8.7)
+cmake_minimum_required(VERSION 2.8.7...3.31)
 find_package (Threads)
 
 option(BUILD_32BIT "Build 32-bit dedicated server (requires 32-bit toolchain/libc)" OFF)

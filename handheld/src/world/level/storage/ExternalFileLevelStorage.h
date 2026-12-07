@@ -69,6 +69,7 @@ public:
 	// Release the in-memory region file cache after all chunks have been loaded.
 	// Call this once the initial chunk preload loop in prepareLevel() is complete.
 	void finishPreload();
+	LevelStorage* openAnother() { return new ExternalFileLevelStorage(levelId, levelPath); }
 	// @note, loadEntities and saveEntities dont use second parameter
 	void loadEntities(Level* level, LevelChunk* levelChunk);
 	void saveEntities(Level* level, LevelChunk* levelChunk);

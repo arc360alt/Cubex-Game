@@ -33,6 +33,9 @@ public:
 	virtual void saveGame(Level* level) {}
 	virtual void loadEntities(Level* level, LevelChunk* levelChunk) {}
 	virtual void finishPreload() {}
+	// A second, independent storage for the same world (a server's nether and
+	// end levels each have their own), or NULL if this kind can't do that.
+	virtual LevelStorage* openAnother() { return NULL; }
 
 	// Per-user player state save/load (used by dedicated server)
 	virtual void saveServerPlayer(Player* player) {}

@@ -121,6 +121,16 @@ public:
 	void tileEntityDestroyed( int tileEntityId );
 
 	virtual void displayClientMessage(const std::string& messageId);
+
+	// Move the player somewhere else entirely (ender pearls, /tp). Same
+	// coordinates as moveTo. A server's copy of a remote player also tells
+	// that player's client, which otherwise owns its position.
+	virtual void teleportTo(float x, float y, float z) {
+		lSteps = 0;   // (forget any move from before, still being eased into)
+		moveTo(x, y, z, yRot, xRot);
+		xd = yd = zd = 0;
+		fallDistance = 0;
+	}
 	virtual void animateRespawn();
 	float getHeadHeight();
 

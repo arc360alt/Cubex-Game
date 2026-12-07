@@ -193,6 +193,24 @@ public:
         return false;
     }
 
+    // About to change dimension (Level::changeDimension deletes every entity
+    // but the players): forget them here too.
+    void forgetNonPlayerEntities() {
+        for (EntityIdMap::iterator it = entitiesById.begin(); it != entitiesById.end();) {
+            if (!it->second->isPlayer()) entitiesById.erase(it++);
+            else ++it;
+        }
+        for (EntitySet::iterator it = forced.begin(); it != forced.end();) {
+            if (!(*it)->isPlayer()) forced.erase(it++);
+            else ++it;
+        }
+        for (EntitySet::iterator it = reEntries.begin(); it != reEntries.end();) {
+            if (!(*it)->isPlayer()) reEntries.erase(it++);
+            else ++it;
+        }
+        updatesToReset.clear();
+    }
+
     void disconnect() {
         //connection.sendAndDisconnect(/*new*/ DisconnectPacket("Quitting"));
     }

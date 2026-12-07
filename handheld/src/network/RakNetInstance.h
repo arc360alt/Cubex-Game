@@ -14,6 +14,15 @@ namespace RakNet
 class Packet;
 class NetEventCallback;
 
+// Lets a server decide who a broadcast reaches (see NetScope): asked for the
+// clients in a dimension whenever a packet is broadcast with a scope set.
+class BroadcastFilter
+{
+public:
+	virtual ~BroadcastFilter() {}
+	virtual void getClientsIn(int dimension, std::vector<RakNet::RakNetGUID>& out) = 0;
+};
+
 typedef struct PingedCompatibleServer
 {
 	RakNet::RakString name;
@@ -55,6 +64,7 @@ public:
 	virtual void send(const RakNet::RakNetGUID& guid, Packet* packet) {}
     
 	virtual bool isServer() { return true; }
+	virtual void setBroadcastFilter(BroadcastFilter* filter) {}
     virtual bool isProbablyBroken() { return false; }
 	virtual void resetIsBroken() {}
 };
@@ -92,6 +102,7 @@ public:
 	void send(const RakNet::RakNetGUID& guid, Packet* packet);
 
 	bool isServer() { return _isServer; }
+	void setBroadcastFilter(BroadcastFilter* filter) { _broadcastFilter = filter; }
     bool isProbablyBroken();
 	void resetIsBroken();
 
@@ -114,6 +125,7 @@ private:
 
 	bool _isServer;
 	bool _isLoggedIn;
+	BroadcastFilter* _broadcastFilter;
 };
 
 #endif /*_MINECRAFT_NETWORK_RAKNETINSTANCE_H_*/

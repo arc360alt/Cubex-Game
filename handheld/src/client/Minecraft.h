@@ -90,6 +90,8 @@ public:
 	// scaled coordinates (1:8), reusing a nearby one or building one.
 	void travelToDimension(int dimensionId, bool viaPortal);
 	void travelToOrFromEnd(int dimensionId);
+	// Multiplayer: the server has moved our player to another dimension.
+	void changeDimensionFromServer(int dimensionId, float x, float y, float z, float yRot, float xRot);
 	void doActuallyRespawnPlayer();
 
 	void update();

@@ -56,6 +56,9 @@ public:
 					for (int j = -1; j <= 1; ++j)
 						level->setTileNoUpdate(cx + i, y, cz + j, Tile::endPortal->id);
 				level->setTilesDirty(cx - 2, y - 1, cz - 2, cx + 2, y + 1, cz + 2);
+				for (int i = -1; i <= 1; ++i)
+					for (int j = -1; j <= 1; ++j)
+						level->sendTileUpdated(cx + i, y, cz + j);   // (for a server's players)
 				level->playSound(cx + 0.5f, y + 0.5f, cz + 0.5f, "random.explode", 1.0f, 0.6f);
 				return true;
 			}

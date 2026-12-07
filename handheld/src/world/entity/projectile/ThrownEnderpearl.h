@@ -6,6 +6,7 @@
 
 #include "Throwable.h"
 #include "../Mob.h"
+#include "../player/Player.h"
 #include "../EntityTypes.h"
 #include "../../level/Level.h"
 #include "../../phys/HitResult.h"
@@ -40,9 +41,13 @@ protected:
 		if (!level->isClientSide) {
 			Entity* owner = level->getEntity(ownerId);
 			if (owner && owner->isAlive()) {
-				owner->moveTo(x, y, z, owner->yRot, owner->xRot);
-				owner->xd = owner->yd = owner->zd = 0;
-				owner->fallDistance = 0;
+				if (owner->isPlayer()) {
+					((Player*)owner)->teleportTo(x, y, z);   // (tells a remote player's client)
+				} else {
+					owner->moveTo(x, y, z, owner->yRot, owner->xRot);
+					owner->xd = owner->yd = owner->zd = 0;
+					owner->fallDistance = 0;
+				}
 				owner->hurt(NULL, 5);
 			}
 			remove();

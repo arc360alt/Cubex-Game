@@ -9,6 +9,7 @@ namespace LoginStatus {
 	const int Failed_ServerOld = 2;
 	const int Failed_NotAuthenticated = 3;
 	const int Failed_AlreadyConnected = 4;
+	const int Kicked_LoggedInElsewhere = 5;   // sent to a player already in the game
 }
 
 class LoginStatusPacket : public Packet {

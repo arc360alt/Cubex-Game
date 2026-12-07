@@ -57,6 +57,23 @@ public:
 		surviveAfterDeath = sharedRandom.nextInt(5) > 0;
 	}
 
+	// Multiplayer: the target goes to clients packed into the add-entity
+	// packet's data, relative to where the eye starts (x and z to 1/8 of a
+	// block, y to the block), so they can fly it the same way.
+	int getAuxData() {
+		int dx = clampByte(Mth::floor((tx - x) * 8 + 0.5f));
+		int dz = clampByte(Mth::floor((tz - z) * 8 + 0.5f));
+		int dy = clampByte(Mth::floor(ty - y + 0.5f));
+		return (1 << 24) | ((dy + 128) << 16) | ((dz + 128) << 8) | (dx + 128);
+	}
+	void setTargetFromAuxData(int data) {
+		if (!(data & (1 << 24))) return;
+		tx = x + ((data & 0xff) - 128) / 8.0f;
+		tz = z + (((data >> 8) & 0xff) - 128) / 8.0f;
+		ty = y + (((data >> 16) & 0xff) - 128);
+		life = 0;
+	}
+
 	void tick() {
 		xOld = x; yOld = y; zOld = z;
 		super::tick();
@@ -66,7 +83,7 @@ public:
 		float hs = Mth::sqrt(xd * xd + zd * zd);
 		yRot = (float)(std::atan2(xd, zd) * Mth::RADDEG);
 
-		if (!level->isClientSide) {
+		{   // (on clients too: they know the target, see setTargetFromAuxData)
 			float dx = tx - x, dz = tz - z;
 			float hd = Mth::sqrt(dx * dx + dz * dz);
 			float angle = (float)std::atan2(dz, dx);
@@ -111,6 +128,8 @@ private:
 		setSize(0.25f, 0.25f);
 		noPhysics = true;
 	}
+
+	static int clampByte(int v) { return v < -127 ? -127 : v > 127 ? 127 : v; }
 
 	float tx, ty, tz;
 	int life;

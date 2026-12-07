@@ -27,6 +27,8 @@
 #include "../world/level/dimension/Dimension.h"
 #include "../world/level/levelgen/NetherLevelSource.h"
 #include "../world/level/levelgen/EndLevelSource.h"
+#include "../world/level/DimensionTravel.h"
+#include "../network/NetScope.h"
 #include <algorithm>
 #include "../world/level/storage/LevelStorageSource.h"
 #include "../world/level/storage/LevelStorage.h"
@@ -651,8 +653,12 @@ void Minecraft::tick(int nTick, int maxTick) {
 			}
 
 			TIMER_POP_PUSH("level");
-			level->tickEntities();
-			level->tick();
+			{
+				NetScope scope(level->dimension->id);   // (a dedicated server's overworld)
+				level->tickEntities();
+				level->tick();
+			}
+			if (netCallback) netCallback->tick();
 #ifndef STANDALONE_SERVER
 			TIMER_POP_PUSH("animateTick");
 			if (player) {
@@ -1676,58 +1682,6 @@ void Minecraft::respawnPlayer() {
 // ---------------------------------------------------------------------------
 // Nether portals
 // ---------------------------------------------------------------------------
-static bool isPortalAt(Level* level, int x, int y, int z) {
-	return level->getTile(x, y, z) == Tile::portalTile->id;
-}
-
-// Nearest portal within 16 blocks of (tx, tz); returns the bottom block of its column.
-static bool findPortal(Level* level, int tx, int tz, int& px, int& py, int& pz) {
-	const int R = 16;
-	long best = -1;
-	for (int x = tx - R; x <= tx + R; ++x)
-		for (int z = tz - R; z <= tz + R; ++z)
-			for (int y = 1; y < 127; ++y) {
-				if (!isPortalAt(level, x, y, z) || isPortalAt(level, x, y - 1, z)) continue;
-				long d = (long)(x - tx) * (x - tx) + (long)(z - tz) * (z - tz);
-				if (best < 0 || d < best) { best = d; px = x; py = y; pz = z; }
-			}
-	return best >= 0;
-}
-
-// Pick a spot near (tx, tz) and build a portal there.
-static void createPortal(Level* level, int tx, int tz, int& px, int& py, int& pz) {
-	const bool nether = level->dimension->id == Dimension::NETHER;
-	int bestY = -1, bestX = tx, bestZ = tz;
-	long best = -1;
-	for (int x = tx - 8; x <= tx + 8; ++x)
-		for (int z = tz - 8; z <= tz + 8; ++z) {
-			// standing spot: solid ground with room for the portal above
-			int yTop = nether ? 110 : 120;
-			int yMin = nether ? NetherLevelSource::LAVA_LEVEL + 1 : 2;
-			for (int y = yTop; y >= yMin; --y) {
-				int below = level->getTile(x, y - 1, z);
-				if (!Tile::solid[below]) continue;
-				bool room = true;
-				for (int h = 0; h < 4 && room; ++h)
-					for (int a = -1; a <= 2 && room; ++a)
-						if (level->getTile(x + a, y + h, z) != 0) room = false;
-				if (!room) {
-					if (!nether) break; // overworld: only look at the surface
-					continue;
-				}
-				long d = (long)(x - tx) * (x - tx) + (long)(z - tz) * (z - tz);
-				if (best < 0 || d < best) { best = d; bestX = x; bestZ = z; bestY = y; }
-				break;
-			}
-		}
-	if (bestY < 0) {
-		// nowhere suitable: carve a room in place
-		bestY = nether ? 70 : std::max(level->getHeightmap(tx, tz), 64);
-	}
-	PortalTile::buildPortal(level, bestX, bestY, bestZ, 0);
-	px = bestX; py = bestY; pz = bestZ;
-}
-
 void Minecraft::tickPortal()
 {
 	if (!player || !level || level->isClientSide || isGeneratingLevel || !Tile::portalTile)
@@ -1782,17 +1736,10 @@ void Minecraft::travelToDimension(int dimensionId, bool viaPortal)
 		return;
 	}
 
-	// 1 block in the nether is 8 in the overworld
-	const float scale = (dimensionId == Dimension::NETHER) ? 1.0f / 8.0f : 8.0f;
-	int tx = Mth::floor(player->x * scale);
-	int tz = Mth::floor(player->z * scale);
-	if (!level->isInfinite()) {
-		const int maxXZ = CHUNK_CACHE_WIDTH * 16 - 9;
-		tx = std::max(8, std::min(tx, maxXZ));
-		tz = std::max(8, std::min(tz, maxXZ));
-	}
+	const int fromDimension = level->dimension->id;
+	const float fromX = player->x, fromZ = player->z;
 
-	LOGI("Travelling to dimension %d at %d, %d\n", dimensionId, tx, tz);
+	LOGI("Travelling to dimension %d\n", dimensionId);
 
 	// renderers must not touch the level while its chunks are swapped
 	levelRenderer->setLevel(NULL);
@@ -1801,10 +1748,9 @@ void Minecraft::travelToDimension(int dimensionId, bool viaPortal)
 	level->changeDimension(dimensionId);
 
 	if (viaPortal) {
-		int px = tx, py = 64, pz = tz;
-		if (!findPortal(level, tx, tz, px, py, pz))
-			createPortal(level, tx, tz, px, py, pz);
-		player->moveTo(px + 0.5f, (float)py, pz + 0.5f, player->yRot, player->xRot);
+		float x, y, z;
+		DimensionTravel::netherPortalExit(level, fromDimension, fromX, fromZ, x, y, z);
+		player->moveTo(x, y, z, player->yRot, player->xRot);
 	}
 	player->xd = player->yd = player->zd = 0;
 	player->fallDistance = 0;
@@ -1812,6 +1758,7 @@ void Minecraft::travelToDimension(int dimensionId, bool viaPortal)
 	levelRenderer->setLevel(level);
 	particleEngine->setLevel(level);
 	level->saveLevelData();
+	if (netCallback) netCallback->hostChangedDimension();   // (anyone in a hosted game comes along)
 #endif
 }
 
@@ -1827,25 +1774,13 @@ void Minecraft::travelToOrFromEnd(int dimensionId)
 
 	level->changeDimension(dimensionId);
 
+	float x, y, z;
 	if (dimensionId == Dimension::END) {
-		int px, py, pz;
-		EndLevelSource::buildArrivalPlatform(level, px, py, pz);
-		player->moveTo(px + 0.5f, (float)py, pz + 0.5f, -90, 0);   // facing the island
-
-		bool dragon = false;
-		for (unsigned i = 0; i < level->entities.size() && !dragon; ++i)
-			if (level->entities[i]->getEntityTypeId() == MobTypes::EnderDragon && !level->entities[i]->removed)
-				dragon = true;
-		if (!dragon && !EndLevelSource::isFountainOpen(level)) {
-			Mob* d = MobFactory::CreateMob(MobTypes::EnderDragon, level);
-			if (d) {
-				d->moveTo(EndLevelSource::centerX(level) + 0.5f, 90, EndLevelSource::centerZ(level) + 40.5f, 0, 0);
-				level->addEntity(d);
-			}
-		}
+		DimensionTravel::endArrival(level, x, y, z);
+		player->moveTo(x, y, z, -90, 0);   // facing the island
 	} else {
-		Pos p = player->hasRespawnPosition() ? player->getRespawnPosition() : level->getSharedSpawnPos();
-		player->setPos((float)p.x + 0.5f, (float)p.y + 1.0f, (float)p.z + 0.5f);
+		DimensionTravel::homeSpot(level, player, x, y, z);
+		player->setPos(x, y, z);
 		player->resetPos(false);
 	}
 	player->xd = player->yd = player->zd = 0;
@@ -1854,6 +1789,26 @@ void Minecraft::travelToOrFromEnd(int dimensionId)
 	levelRenderer->setLevel(level);
 	particleEngine->setLevel(level);
 	level->saveLevelData();
+	if (netCallback) netCallback->hostChangedDimension();   // (anyone in a hosted game comes along)
+#endif
+}
+
+void Minecraft::changeDimensionFromServer(int dimensionId, float x, float y, float z, float yRot, float xRot)
+{
+#ifndef STANDALONE_SERVER
+	if (!level || !player) return;
+	LOGI("The server moved us to dimension %d\n", dimensionId);
+	if (level->dimension->id != dimensionId) {
+		levelRenderer->setLevel(NULL);
+		particleEngine->setLevel(NULL);
+		level->changeDimension(dimensionId);   // (terrain from the seed; the server sends the chunks nearby)
+		levelRenderer->setLevel(level);
+		particleEngine->setLevel(level);
+	}
+	player->dimension = dimensionId;
+	player->moveTo(x, y, z, yRot, xRot);
+	player->xd = player->yd = player->zd = 0;
+	player->fallDistance = 0;
 #endif
 }
 

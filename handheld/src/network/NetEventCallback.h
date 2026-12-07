@@ -52,6 +52,7 @@ class ContainerSetContentPacket;
 class ChatPacket;
 class SignUpdatePacket;
 class SetPlayerSkinPacket;
+class ChangeDimensionPacket;
 class Minecraft;
 class Level;
 
@@ -123,6 +124,18 @@ public:
 	virtual void handle(const RakNet::RakNetGUID& source, AdventureSettingsPacket* packet) {}
 	virtual void handle(const RakNet::RakNetGUID& source, AnimatePacket* packet) {}
 	virtual void handle(const RakNet::RakNetGUID& source, SetPlayerSkinPacket* packet) {}
+	virtual void handle(const RakNet::RakNetGUID& source, ChangeDimensionPacket* packet) {}
+
+	// The dimension a packet from `source` acts in (see NetScope): what it
+	// broadcasts while being handled only reaches players there.
+	virtual int packetScope(const RakNet::RakNetGUID& source);
+	// Called once a game tick (servers: tick the levels other than Minecraft::level).
+	virtual void tick() {}
+	// The host of a game (singleplayer or LAN) has just changed dimension:
+	// its level now holds the new dimension.
+	virtual void hostChangedDimension() {}
+	// The dedicated server is about to quit: save anything not yet saved.
+	virtual void onShutdown() {}
 
 	//
 	// Common implementation for Client and Server

@@ -34,6 +34,11 @@ public:
 	static const int ALL_CRYSTALS = (1 << EndLevelSource::PILLAR_COUNT) - 1;
 	enum Phase { CIRCLE, CHARGE, LAND, PERCH, TAKEOFF };
 
+	// Multiplayer: the server flies the dragon; clients follow its position
+	// packets and learn the rest from these (sent whenever they change).
+	static const int DATA_HEALTH = 16;   // short
+	static const int DATA_STATE = 17;    // char: phase | (healingFrom + 1) << 3
+
 	EnderDragon(Level* level)
 	:	super(level),
 		flapTime(0), oFlapTime(0),
@@ -52,6 +57,8 @@ public:
 		health = MAX_HEALTH;
 		EndLevelSource::getPillars(level, pillars);
 		pickCirclePoint();
+		entityData.define(DATA_HEALTH, (SynchedEntityData::TypeShort)MAX_HEALTH);
+		entityData.define(DATA_STATE, (SynchedEntityData::TypeChar)CIRCLE);
 	}
 
 	int getEntityTypeId() const { return MobTypes::EnderDragon; }
@@ -120,11 +127,14 @@ public:
 			return;
 		}
 
-		if (!level->isClientSide) {
-			if (tickCount % 10 == 0) updateCrystals();
-			think();
-			hitPlayers();
+		if (level->isClientSide) {
+			clientStep();
+			return;
 		}
+
+		if (tickCount % 10 == 0) updateCrystals();
+		think();
+		hitPlayers();
 
 		// fly
 		if (phase == PERCH) {
@@ -153,18 +163,11 @@ public:
 		}
 		yBodyRot = yRot;
 
-		// heal from a crystal (drawn as a trail of sparks)
-		if (healingFrom >= 0) {
-			int cx, cy, cz;
-			EndLevelSource::crystalPos(pillars[healingFrom], cx, cy, cz);
-			for (int i = 0; i < 3; ++i) {
-				float t = random.nextFloat();
-				level->addParticle(PARTICLETYPE(crit),
-					cx + 0.5f + (x - cx - 0.5f) * t, cy + 0.5f + (y + 3 - cy - 0.5f) * t, cz + 0.5f + (z - cz - 0.5f) * t, 0, 0, 0);
-			}
-		}
-
+		healingSparks();
 		recordPos();
+
+		entityData.set(DATA_HEALTH, (SynchedEntityData::TypeShort)health);
+		entityData.set(DATA_STATE, (SynchedEntityData::TypeChar)(phase | ((healingFrom + 1) << 3)));
 	}
 
 	void addAdditonalSaveData(CompoundTag* tag) {
@@ -197,6 +200,38 @@ private:
 		if (++posPointer == HISTORY) posPointer = 0;
 		positions[posPointer][0] = yRot;
 		positions[posPointer][1] = y;
+	}
+
+	// a multiplayer client's dragon: moved by the server, everything else from its entity data
+	void clientStep() {
+		health = entityData.getShort(DATA_HEALTH);
+		int state = entityData.getByte(DATA_STATE);
+		phase = (Phase)(state & 7);
+		healingFrom = (state >> 3) - 1;
+		if (healingFrom >= EndLevelSource::PILLAR_COUNT) healingFrom = -1;
+		yBodyRot = yRot;
+		// the crystals came in as plain blocks: give them their tile entities so they get drawn
+		if (tickCount % 20 == 0)
+			for (int i = 0; i < EndLevelSource::PILLAR_COUNT; ++i) {
+				int cx, cy, cz;
+				EndLevelSource::crystalPos(pillars[i], cx, cy, cz);
+				if (Tile::endCrystal && level->hasChunkAt(cx, cy, cz) && level->getTile(cx, cy, cz) == Tile::endCrystal->id)
+					level->getTileEntity(cx, cy, cz);
+			}
+		healingSparks();
+		recordPos();
+	}
+
+	// healing from a crystal is drawn as a trail of sparks
+	void healingSparks() {
+		if (healingFrom < 0) return;
+		int cx, cy, cz;
+		EndLevelSource::crystalPos(pillars[healingFrom], cx, cy, cz);
+		for (int i = 0; i < 3; ++i) {
+			float t = random.nextFloat();
+			level->addParticle(PARTICLETYPE(crit),
+				cx + 0.5f + (x - cx - 0.5f) * t, cy + 0.5f + (y + 3 - cy - 0.5f) * t, cz + 0.5f + (z - cz - 0.5f) * t, 0, 0, 0);
+		}
 	}
 
 	void turnTowards(float px, float pz, float maxTurn) {

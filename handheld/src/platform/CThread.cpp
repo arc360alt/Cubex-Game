@@ -8,6 +8,9 @@
  */
 
 #include "CThread.h"
+#if !defined(WIN32) || defined(POSIX)
+#include <unistd.h>
+#endif
 
 
 
@@ -54,8 +57,9 @@
 	{
 		#if defined(WIN32) && !defined(POSIX)
 			Sleep( millis );
-		#endif
-		#if defined(LINUX) || defined(ANDROID) || defined(__APPLE__) || defined(POSIX)
+		#else
+			// (everything else: the dedicated server defines none of LINUX,
+			// ANDROID or POSIX, and used to not sleep at all, spinning a core)
 			usleep(millis * 1000);
 		#endif
 	}

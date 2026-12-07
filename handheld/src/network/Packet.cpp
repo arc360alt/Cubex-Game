@@ -173,6 +173,9 @@ Packet* MinecraftPackets::createPacket(int id)
 	case PACKET_SETPLAYERSKIN:
 		packet = new SetPlayerSkinPacket();
 		break;
+	case PACKET_CHANGEDIMENSION:
+		packet = new ChangeDimensionPacket();
+		break;
 	}
 
     return packet;

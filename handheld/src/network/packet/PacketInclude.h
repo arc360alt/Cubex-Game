@@ -52,5 +52,6 @@
 #include "UpdateBlockPacket.h"
 #include "UseItemPacket.h"
 #include "SetPlayerSkinPacket.h"
+#include "ChangeDimensionPacket.h"
 
 #endif /*NET_MINECRAFT_NETWORK_PACKET__PacketInclude_H__*/

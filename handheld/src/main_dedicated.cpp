@@ -15,6 +15,7 @@
 #include "SharedConstants.h"
 #include "world/Difficulty.h"
 #include "world/entity/player/Player.h"
+#include "network/NetEventCallback.h"
 
 #define MAIN_CLASS NinecraftApp
 static App* g_app = 0;
@@ -90,6 +91,9 @@ int main(int numArguments, char* pszArgs[]) {
 		app->update();
 		CThread::sleep(1);
 	}
+	// the nether and the end levels, and freeing everyone's account sessions
+	if (((MAIN_CLASS*)g_app)->netCallback)
+		((MAIN_CLASS*)g_app)->netCallback->onShutdown();
 	if (((MAIN_CLASS*)g_app)->level && ((MAIN_CLASS*)g_app)->level->getLevelStorage()) {
 		Level* shutdownLevel = ((MAIN_CLASS*)g_app)->level;
 		const PlayerList& players = shutdownLevel->players;
