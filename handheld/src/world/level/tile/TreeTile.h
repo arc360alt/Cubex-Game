@@ -42,6 +42,7 @@ public:
     void onRemove(Level* level, int x, int y, int z) {
         int r = LeafTile::REQUIRED_WOOD_RANGE;
         int r2 = r + 1;
+        LeafTile::loadAround(level, x, z, r + 8);   // (see LeafTile::loadAround)
 
         if (level->hasChunksAt(x - r2, y - r2, z - r2, x + r2, y + r2, z + r2)) {
             for (int xo = -r; xo <= r; xo++)

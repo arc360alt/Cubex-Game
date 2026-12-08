@@ -127,6 +127,7 @@ GAME_SOURCES := \
 	$(SRCDIR)/client/gui/screens/JavaPauseScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaFurnaceScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaChestScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaAchievementsScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaCreativeScreen.cpp \
 	$(SRCDIR)/client/gui/screens/FurnaceScreen.cpp \
 	$(SRCDIR)/client/gui/screens/InBedScreen.cpp \
@@ -247,6 +248,7 @@ GAME_SOURCES := \
 	$(SRCDIR)/world/entity/player/Inventory.cpp \
 	$(SRCDIR)/world/entity/player/Player.cpp \
 	$(SRCDIR)/world/food/SimpleFoodData.cpp \
+	$(SRCDIR)/world/achievement/Achievements.cpp \
 	$(SRCDIR)/world/inventory/BaseContainerMenu.cpp \
 	$(SRCDIR)/world/inventory/ContainerMenu.cpp \
 	$(SRCDIR)/world/inventory/FillingContainer.cpp \

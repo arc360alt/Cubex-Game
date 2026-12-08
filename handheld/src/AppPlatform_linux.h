@@ -2,6 +2,7 @@
 #define APPPLATFORM_LINUX_H__
 
 #include "AppPlatform.h"
+#include <SDL.h>
 #include "platform/log.h"
 #include "client/renderer/gles.h"
 #include <fstream>
@@ -16,6 +17,11 @@ static void png_linux_readFile(png_structp pngPtr, png_bytep data, png_size_t le
 class AppPlatform_linux : public AppPlatform
 {
 public:
+	// (SDL's clipboard: X11/Wayland on Linux, the pasteboard on macOS)
+	virtual bool setClipboardText(const std::string& text) {
+		return SDL_SetClipboardText(text.c_str()) == 0;
+	}
+
     AppPlatform_linux() {}
 
     void saveScreenshot(const std::string& filename, int glWidth, int glHeight) {

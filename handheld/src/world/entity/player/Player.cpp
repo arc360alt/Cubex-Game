@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "Player.h"
+#include "../../achievement/Achievements.h"
 #include "Inventory.h"
 #include "../item/ItemEntity.h"
 #include "../../level/Level.h"
@@ -28,6 +29,7 @@ static void loadArmor(ItemInstance* armor, ListTag* listTag);
 
 Player::Player(Level* level, bool isCreative)
 :	super(level),
+	achievements(0),
 	userType(0),
 	playerHasRespawnPosition(false),
 	hasFakeInventory(false),
@@ -230,6 +232,10 @@ void Player::tick() {
 			startSleepInBed(bedPosition.x, bedPosition.y, bedPosition.z);
 		}
 	}
+	// (the server unlocks achievements: once a second, a look at what you've got)
+	if (!level->isClientSide && tickCount % 20 == 7)
+		Achievements::check(this);
+
 	if(isSleeping()) {
 		sleepCounter++;
 		if(sleepCounter > SLEEP_DURATION) {
@@ -617,6 +623,7 @@ void Player::readAdditionalSaveData(CompoundTag* entityTag) {
 	}
 
     dimension = entityTag->getInt("Dimension");
+	if (entityTag->contains("Achievements")) achievements = Achievements::load(entityTag->getString("Achievements"));
 
     // Load camera rotation
     if (entityTag->contains("yRot")) yRot = entityTag->getFloat("yRot");
@@ -668,6 +675,7 @@ void Player::addAdditonalSaveData(CompoundTag* entityTag) {
 	entityTag->put("Armor", armorTag);
 
 	entityTag->putInt("Dimension", dimension);
+	entityTag->putString("Achievements", Achievements::save(achievements));
 
 	// Save camera rotation
 	entityTag->putFloat("yRot", yRot);

@@ -86,6 +86,7 @@ set(CompileFiles ../../src/main.cpp
 ../../src/world/entity/player/Inventory.cpp
 ../../src/world/entity/player/Player.cpp
 ../../src/world/food/SimpleFoodData.cpp
+../../src/world/achievement/Achievements.cpp
 ../../src/world/inventory/BaseContainerMenu.cpp
 ../../src/world/inventory/ContainerMenu.cpp
 ../../src/world/inventory/FillingContainer.cpp

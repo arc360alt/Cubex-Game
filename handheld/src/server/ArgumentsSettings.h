@@ -16,6 +16,7 @@ public:
 	int getDifficulty();
 	std::string getConfigPath();
 	std::string getAccountsDbPath();
+	std::string getOperatorUuids();   // ops= in server.properties
 private:
 	void loadConfigFile(const std::string& path);
 	std::string cachePath;
@@ -25,6 +26,7 @@ private:
 	std::string serverKey;
 	std::string configPath;
 	std::string accountsDbPath;
+	std::string operatorUuids;
 	bool showHelp;
 	int port;
 	int gameType;

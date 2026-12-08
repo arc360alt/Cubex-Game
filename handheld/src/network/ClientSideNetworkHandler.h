@@ -80,6 +80,7 @@ public:
 	virtual void handle(const RakNet::RakNetGUID& source, SignUpdatePacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, SendInventoryPacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, ChangeDimensionPacket* packet);
+	virtual void handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet);
 private:
 
 	void requestNextChunk();

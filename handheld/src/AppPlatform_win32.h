@@ -120,6 +120,7 @@ public:
 	virtual float getPixelsPerMillimeter();
 
 	virtual bool supportsTouchscreen();
+	virtual bool setClipboardText(const std::string& text);
 	virtual bool hasBuyButtonWhenInvalidLicense();
 
 private:

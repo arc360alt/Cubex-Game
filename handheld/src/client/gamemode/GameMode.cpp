@@ -89,7 +89,12 @@ bool GameMode::useItemOn(Player* player, Level* level, ItemInstance* item, int x
 	float clickX = hit.x - x;
 	float clickY = hit.y - y;
 	float clickZ = hit.z - z;
-	item = player->inventory->getSelected();
+	// (our own player: what's in our hand. Someone else's on the server: the
+	// item they said they used, which the server's found in their inventory -
+	// its idea of their selected slot can be behind theirs, and a log got
+	// placed instead of the sapling they were holding)
+	if (!item || player == (Player*)minecraft->player)
+		item = player->inventory->getSelected();
 	if(level->isClientSide) {
 		UseItemPacket packet(x, y, z, face, item, player->entityId, clickX, clickY, clickZ);
 		minecraft->raknetInstance->send(packet);

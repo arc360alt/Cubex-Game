@@ -23,6 +23,10 @@
 #endif
 #include "../server/ServerPlayer.h"
 #include "../world/entity/item/FallingTile.h"
+#include "../world/entity/item/ItemEntity.h"
+#include "../world/item/Item.h"
+#include "../world/item/ItemInstance.h"
+#include "../locale/I18n.h"
 #include "../world/level/DimensionTravel.h"
 #include "../world/level/dimension/Dimension.h"
 #include "../server/ServerLevel.h"
@@ -237,9 +241,29 @@ void ServerSideNetworkHandler::broadcastChatMessage(const std::string& message)
 	raknetInstance->send(packet);
 }
 
+std::set<std::string> ServerSideNetworkHandler::configOperatorUuids;
+
+void ServerSideNetworkHandler::setConfigOperators(const std::string& list)
+{
+	configOperatorUuids.clear();
+	std::string uuid;
+	for (size_t i = 0; i <= list.size(); ++i) {
+		const char c = i < list.size() ? list[i] : ',';
+		if (c == ',' || c == ' ' || c == '\t' || c == ';') {
+			if (!uuid.empty()) configOperatorUuids.insert(uuid);
+			uuid.clear();
+		} else {
+			uuid += (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+		}
+	}
+}
+
 bool ServerSideNetworkHandler::isOperator(Player* player)
 {
-	return player && level && level->getLevelStorage() && level->getLevelStorage()->isOperator(player->name);
+	if (!player) return false;
+	// an operator by account (server.properties' ops=)
+	if (!player->uuid.empty() && configOperatorUuids.count(lowerString(player->uuid))) return true;
+	return level && level->getLevelStorage() && level->getLevelStorage()->isOperator(player->name);
 }
 
 Player* ServerSideNetworkHandler::findPlayerByName(const std::string& name)
@@ -275,7 +299,65 @@ namespace {
 	const int FINDABLE_STRUCTURE_COUNT = sizeof(FINDABLE_STRUCTURES) / sizeof(FINDABLE_STRUCTURES[0]);
 }
 
-bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::string& message)
+// /give's item names: Java's style, from the English name ("Oak Log" ->
+// oak_log, "Wooden Pickaxe" -> wooden_pickaxe), one per kind of item (each
+// wool colour, log and so on). (Without the language file: from the
+// internal name, tile.stoneBrick -> stone_brick.)
+namespace {
+	struct GiveName { std::string name; int id, aux; std::string display; };
+
+	std::string commandName(const std::string& text) {
+		std::string out;
+		for (size_t i = 0; i < text.size(); ++i) {
+			const char c = text[i];
+			if (c >= 'A' && c <= 'Z') out += (char)(c - 'A' + 'a');
+			else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
+			else if ((c == ' ' || c == '-' || c == '_' || c == '.') && !out.empty() && out[out.size() - 1] != '_') out += '_';
+		}
+		while (!out.empty() && out[out.size() - 1] == '_') out.erase(out.size() - 1);
+		return out;
+	}
+
+	std::string nameFromDescription(const std::string& desc) {
+		const size_t dot = desc.find('.');
+		const std::string rest = dot == std::string::npos ? desc : desc.substr(dot + 1);
+		std::string out;
+		for (size_t i = 0; i < rest.size(); ++i) {
+			const char c = rest[i];
+			if (c >= 'A' && c <= 'Z') { if (!out.empty()) out += '_'; out += (char)(c - 'A' + 'a'); }
+			else out += c;
+		}
+		return commandName(out);
+	}
+
+	const std::vector<GiveName>& giveNames() {
+		static std::vector<GiveName> list;
+		if (!list.empty()) return list;
+		for (int id = 1; id < Item::MAX_ITEMS; ++id) {
+			Item* item = Item::items[id];
+			if (!item || (id < 256 && !Tile::tiles[id])) continue;
+			const int variants = item->isStackedByData() ? 16 : 1;
+			std::string lastDesc;
+			for (int aux = 0; aux < variants; ++aux) {
+				ItemInstance inst(id, 1, aux);
+				const std::string desc = inst.getDescriptionId();
+				if (desc.empty() || desc == lastDesc) continue;   // (the same thing again)
+				lastDesc = desc;
+				GiveName g;
+				g.id = id; g.aux = aux;
+				if (!I18n::get(desc + ".name", g.display)) g.display = "";
+				g.name = g.display.empty() ? nameFromDescription(desc) : commandName(g.display);
+				if (g.name.empty()) continue;
+				bool taken = false;
+				for (size_t i = 0; i < list.size() && !taken; ++i) taken = list[i].name == g.name;
+				if (!taken) list.push_back(g);
+			}
+		}
+		return list;
+	}
+}
+
+bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::string& message, bool isHost)
 {
 	std::vector<std::string> args = splitWords(message);
 	if (args.empty())
@@ -284,13 +366,10 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 	const std::string command = lowerString(args[0]);
 	Level* level = player->level;   // (the dimension the player is in)
 	LevelStorage* storage = level ? level->getLevelStorage() : NULL;
-	const bool isSinglePlayerSession = level && !level->isClientSide && totalPlayerCount() <= 1;
-	const bool noOperatorsConfigured = storage && !storage->hasOperators();
 	const bool playerIsOperator = isOperator(player);
-	const bool canBootstrapOps = (command == "op") && noOperatorsConfigured;
 
 	if (command == "help") {
-		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /find <structure>");
+		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /find <structure>, /give <player> <item> [amount]");
 		return true;
 	}
 
@@ -309,8 +388,10 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 		return true;
 	}
 
-	if (!isSinglePlayerSession && !playerIsOperator && !canBootstrapOps) {
-		player->displayClientMessage("You are not opped.");
+	// (/help and /list above are for everyone)
+	if (!isHost && !playerIsOperator) {
+		player->displayClientMessage("You don't have permission to use /" + command + ": only operators can. "
+			"Ask an operator to /op you, or the server owner to add your UUID to ops= in server.properties.");
 		return true;
 	}
 
@@ -473,6 +554,73 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 			return true;
 		}
 		player->displayClientMessage("Usage: /tp <player> <target> or /tp [player] <x> <y> <z>");
+		return true;
+	}
+
+	if (command == "give") {
+		const std::string usage = "Usage: /give <player> <item> [amount] (e.g. /give " + player->name + " oak_log 16)";
+		if (args.size() < 3 || args.size() > 4) {
+			player->displayClientMessage(usage);
+			return true;
+		}
+		Player* target = (args[1] == "@s" || args[1] == "@p") ? player : findPlayerByName(args[1]);
+		if (!target) {
+			player->displayClientMessage("No player called \"" + args[1] + "\".");
+			return true;
+		}
+
+		// the item: a name (minecraft: optional), or a number (id or id:data)
+		std::string wanted = lowerString(args[2]);
+		if (wanted.compare(0, 10, "minecraft:") == 0) wanted = wanted.substr(10);
+		int id = -1, aux = 0;
+		std::string display;
+		const std::vector<GiveName>& names = giveNames();
+		for (size_t i = 0; i < names.size() && id < 0; ++i)
+			if (names[i].name == wanted) { id = names[i].id; aux = names[i].aux; display = names[i].display; }
+		if (id < 0) {
+			const size_t colon = wanted.find(':');
+			int n = 0, d = 0;
+			if (parseIntValue(wanted.substr(0, colon), n) && (colon == std::string::npos || parseIntValue(wanted.substr(colon + 1), d))
+				&& n > 0 && n < Item::MAX_ITEMS && Item::items[n] && (n >= 256 || Tile::tiles[n])) {
+				id = n; aux = d;
+			}
+		}
+		if (id < 0) {
+			// what it might have been
+			std::string like;
+			int shown = 0;
+			for (size_t i = 0; i < names.size() && shown < 6; ++i)
+				if (names[i].name.find(wanted) != std::string::npos) { like += (shown ? ", " : "") + names[i].name; ++shown; }
+			player->displayClientMessage("Unknown item \"" + args[2] + "\"." + (shown ? " Did you mean: " + like + "?" : ""));
+			return true;
+		}
+
+		int amount = 1;
+		if (args.size() == 4 && (!parseIntValue(args[3], amount) || amount < 1)) {
+			player->displayClientMessage(usage);
+			return true;
+		}
+		if (amount > 64 * 36) amount = 64 * 36;   // (a full inventory's worth, as Java)
+
+		// dropped on them in stacks, to be picked up straight away (it's
+		// how they get synced to a player online)
+		ItemInstance one(id, 1, aux);
+		if (display.empty()) {
+			if (!I18n::get(one.getDescriptionId() + ".name", display)) display = nameFromDescription(one.getDescriptionId());
+		}
+		const int stack = Mth::Max(1, one.getMaxStackSize());
+		for (int left = amount; left > 0; ) {
+			const int n = Mth::Min(stack, left);
+			left -= n;
+			ItemEntity* drop = new ItemEntity(target->level, target->x, target->y - target->heightOffset + 0.5f, target->z, ItemInstance(id, n, aux));
+			drop->throwTime = 0;
+			drop->xd = drop->yd = drop->zd = 0;
+			target->level->addEntity(drop);
+		}
+		std::stringstream msg;
+		msg << "Gave " << amount << " [" << display << "] to " << target->name;
+		player->displayClientMessage(msg.str());
+		if (target != player) target->displayClientMessage(msg.str());
 		return true;
 	}
 
@@ -743,6 +891,13 @@ void ServerSideNetworkHandler::onReady_ClientGeneration(const RakNet::RakNetGUID
 		SendInventoryPacket invPacket(newPlayer, false);
 		bitStream.Reset();
 		invPacket.write(&bitStream);
+		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
+	}
+	// and their achievements, for their achievements screen
+	{
+		AchievementsPacket achPacket(newPlayer->achievements);
+		bitStream.Reset();
+		achPacket.write(&bitStream);
 		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
 	}
 
@@ -1078,6 +1233,41 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, UseItemP
 
 		ItemInstance* item = &packet->item;
 
+		if (packet->face != 255) {
+			// Use their own stack of what they said they used (so it's the
+			// right thing, and it's what gets used up): the selected slot if
+			// it's that, else wherever it is in their inventory
+			// (the data only tells items apart where it's a kind - wool colours,
+			// saplings; on a tool it's wear, which can differ a little)
+			Item* kind = (item->id > 0 && item->id < Item::MAX_ITEMS) ? Item::items[item->id] : NULL;
+			const bool byData = kind && kind->isStackedByData();
+			ItemInstance* held = NULL;
+			Inventory* inv = player->inventory;
+			ItemInstance* sel = inv ? inv->getSelected() : NULL;
+			if (sel && !sel->isNull() && sel->count > 0 && sel->id == item->id && (!byData || sel->getAuxValue() == item->getAuxValue()))
+				held = sel;
+			for (int i = 0; inv && !held && i < inv->getContainerSize(); ++i) {
+				ItemInstance* it = inv->getItem(i);
+				if (it && !it->isNull() && it->count > 0 && it->id == item->id && (!byData || it->getAuxValue() == item->getAuxValue()))
+					held = it;
+			}
+			if (held) {
+				item = held;
+			} else if (!player->abilities.instabuild) {
+				// they haven't got it: don't place it, and put back the block
+				// their game already showed there
+				int px = x, py = y, pz = z;
+				switch (packet->face) {
+					case 0: --py; break; case 1: ++py; break;
+					case 2: --pz; break; case 3: ++pz; break;
+					case 4: --px; break; case 5: ++px; break;
+				}
+				UpdateBlockPacket fix(px, py, pz, level->getTile(px, py, pz), level->getData(px, py, pz));
+				raknetInstance->send(player->owner, fix);
+				return;
+			}
+		}
+
 		if(packet->face == 255) {
             // Special case: x,y,z means direction-of-action
             player->aimDirection.set(packet->x / 32768.0f, packet->y / 32768.0f, packet->z / 32768.0f);
@@ -1225,14 +1415,10 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChatPack
 		return;
 
 	if (message[0] == '/') {
-		const bool isSinglePlayerSession = !level->isClientSide && level->players.size() <= 1;
+		// (the permission check is in handleChatCommand: the host always,
+		// anyone else if they're an operator)
 		const bool isLocalChatSource = raknetInstance->isMyLocalGuid(source) || (player->owner == rakPeer->GetMyGUID());
-
-		if (isSinglePlayerSession && isLocalChatSource) {
-			handleChatCommand(player, message.substr(1));
-		} else {
-			player->displayClientMessage("Commands via chat are only available in singleplayer.");
-		}
+		handleChatCommand(player, message.substr(1), isLocalChatSource && player == (Player*)minecraft->player);
 		return;
 	}
 

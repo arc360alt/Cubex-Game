@@ -128,6 +128,7 @@
     <ClCompile Include="..\..\src\client\gui\screens\JavaPauseScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaFurnaceScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaChestScreen.cpp" />
+    <ClCompile Include="..\..\src\client\gui\screens\JavaAchievementsScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaCreativeScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\FurnaceScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\InBedScreen.cpp" />
@@ -354,6 +355,7 @@
     <ClCompile Include="..\..\src\world\entity\projectile\Throwable.cpp" />
     <ClCompile Include="..\..\src\world\entity\SynchedEntityData.cpp" />
     <ClCompile Include="..\..\src\world\food\SimpleFoodData.cpp" />
+    <ClCompile Include="..\..\src\world\achievement\Achievements.cpp" />
     <ClCompile Include="..\..\src\world\inventory\BaseContainerMenu.cpp" />
     <ClCompile Include="..\..\src\world\inventory\ContainerMenu.cpp" />
     <ClCompile Include="..\..\src\world\inventory\FillingContainer.cpp" />

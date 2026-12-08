@@ -207,6 +207,8 @@ private:
 	std::vector<std::string> capePaths;
 	bool capesFetched;
 	std::string status;
+	// where the UUID line is (it copies itself when clicked); false: not shown
+	bool uuidRect(int& x0, int& y0, int& x1, int& y1);
 	int capeTop;
 };
 

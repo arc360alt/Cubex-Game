@@ -1043,6 +1043,9 @@
     <ClCompile Include="..\..\src\world\food\SimpleFoodData.cpp">
       <Filter>Source Files\world\food</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\world\achievement\Achievements.cpp">
+      <Filter>Source Files\world</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\client\player\RemotePlayer.cpp">
       <Filter>Source Files\client\player</Filter>
     </ClCompile>
@@ -1167,6 +1170,9 @@
       <Filter>Source Files\client\gui\screens</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\client\gui\screens\JavaChestScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaAchievementsScreen.cpp">
       <Filter>Source Files\client\gui\screens</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\client\gui\screens\JavaCreativeScreen.cpp">

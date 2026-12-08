@@ -2,6 +2,7 @@
 #define APPPLATFORM_MACOS_H__
 
 #include "AppPlatform.h"
+#include <SDL.h>
 #include "platform/log.h"
 #include <fstream>
 #include <sstream>
@@ -14,6 +15,11 @@ static void png_macos_readFile(png_structp pngPtr, png_bytep data, png_size_t le
 class AppPlatform_macos : public AppPlatform
 {
 public:
+	// (SDL's clipboard: X11/Wayland on Linux, the pasteboard on macOS)
+	virtual bool setClipboardText(const std::string& text) {
+		return SDL_SetClipboardText(text.c_str()) == 0;
+	}
+
     AppPlatform_macos() {}
 
     // macOS is always "fast" enough for the game

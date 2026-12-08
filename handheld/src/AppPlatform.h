@@ -130,6 +130,9 @@ public:
 	virtual void showKeyboard() {
 		keyboardVisible = true;
 	}
+
+	// Put text on the system clipboard (true if it went). PC only.
+	virtual bool setClipboardText(const std::string& text) { return false; }
 	virtual void hideKeyboard() {
 		keyboardVisible = false;
 	}

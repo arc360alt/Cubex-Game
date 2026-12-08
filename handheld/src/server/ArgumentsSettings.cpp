@@ -141,7 +141,11 @@ void ArgumentsSettings::loadConfigFile(const std::string& path) {
 		else if (key == "worldtype") worldType = parseWorldType(value);
 		else if (key == "difficulty") difficulty = parseDifficulty(value);
 		else if (key == "accountsdb") accountsDbPath = value;
+		else if (key == "ops" || key == "operators") operatorUuids = value;
 	}
+}
+std::string ArgumentsSettings::getOperatorUuids() {
+	return operatorUuids;
 }
 std::string ArgumentsSettings::getExternalPath() {
 	return externalPath;

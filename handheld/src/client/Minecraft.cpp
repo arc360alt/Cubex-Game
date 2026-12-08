@@ -19,6 +19,8 @@
 #include "../network/RakNetInstance.h"
 #include "../network/ClientSideNetworkHandler.h"
 #include "../network/ServerSideNetworkHandler.h"
+#include "../network/packet/AchievementsPacket.h"
+#include "../world/achievement/Achievements.h"
 //#include "../network/Packet.h"
 #include "../world/entity/player/Inventory.h"
 #include "../world/level/chunk/ChunkCache.h"
@@ -1357,9 +1359,34 @@ bool Minecraft::isPlayerListVisible() const
 bool Minecraft::supportNonTouchScreen() {
 	return _supportsNonTouchscreen;
 }
+// An achievement's been unlocked (on this game's server side): tell
+// everyone, as Java does, and send the player who got it their list.
+static Minecraft* s_achievementGame = NULL;
+static void announceAchievement(Player* player, int index)
+{
+	Minecraft* mc = s_achievementGame;
+	if (!mc || !player) return;
+	const std::string message = player->name + " has just earned the achievement ["
+		+ Achievements::all()[index].name + "]";
+	const bool hosting = mc->netCallback && mc->raknetInstance && mc->raknetInstance->isServer() && mc->isOnline();
+	if (hosting) {
+		((ServerSideNetworkHandler*)mc->netCallback)->broadcastChatMessage(message);
+		if (player != (Player*)mc->player) {
+			AchievementsPacket packet(player->achievements);
+			mc->raknetInstance->send(player->owner, packet);
+		}
+	} else {
+#ifndef STANDALONE_SERVER
+		mc->gui.addMessage(message);
+#endif
+	}
+}
+
 void Minecraft::init()
 {
 	options.minecraft = this;
+	s_achievementGame = this;
+	Achievements::announce = announceAchievement;
 	_supportsNonTouchscreen = !platform()->supportsTouchscreen();
 	options.initDefaultValues();
 #ifndef STANDALONE_SERVER

@@ -1121,3 +1121,10 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, SendInve
 		minecraft->player->setArmor(i, ai.isNull() ? NULL : new ItemInstance(ai));
 	}
 }
+
+// The server's list of what we've unlocked (for the achievements screen)
+void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet)
+{
+	if (minecraft && minecraft->player)
+		minecraft->player->achievements = packet->bits;
+}

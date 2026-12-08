@@ -286,17 +286,9 @@ void Gui::addMessage(const std::string& _string) {
 	if (!minecraft->font)
 		return;
 
-	std::string string = _string;
-	while (minecraft->font->width(string) > MAX_MESSAGE_WIDTH) {
-		unsigned int i = 1;
-		while (i < string.length() && minecraft->font->width(string.substr(0, i + 1)) <= MAX_MESSAGE_WIDTH) {
-			i++;
-		}
-		addMessage(string.substr(0, i));
-		string = string.substr(i);
-	}
+	// (kept whole: renderChatMessages wraps it to the width there is then)
 	GuiMessage message;
-	message.message = string;
+	message.message = _string;
 	message.ticks = 0;
 	guiMessages.insert(guiMessages.begin(), message);
 	while (guiMessages.size() > 30) {
@@ -897,7 +889,12 @@ void Gui::renderChatMessages( const int screenHeight, unsigned int max, bool isC
 	//        // glScalef2(1.0f / ssc.scale, 1.0f / ssc.scale, 1);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	int baseY = screenHeight - 48;
-	for (unsigned int i = 0; i < guiMessages.size() && i < max; i++) {
+	// Java's chat is 320 wide; less if the screen is narrower. Long messages
+	// wrap (at spaces where they can) onto the lines above.
+	const int screenW = (int)(minecraft->width * InvGuiScale);
+	const int wrapW = Mth::Max(40, Mth::Min(320, screenW - 8));
+	unsigned int line = 0;   // lines drawn so far, from the bottom
+	for (unsigned int i = 0; i < guiMessages.size() && line < max; i++) {
 		if (guiMessages.at(i).ticks < 20 * 10 || isChatting) {
 			float t = guiMessages.at(i).ticks / (20 * 10.0f);
 			t = 1 - t;
@@ -908,14 +905,29 @@ void Gui::renderChatMessages( const int screenHeight, unsigned int max, bool isC
 			int alpha = (int) (255 * t);
 			if (isChatting) alpha = 255;
 
+			// split into lines that fit
+			std::vector<std::string> lines;
+			std::string rest = guiMessages.at(i).message;
+			while (!rest.empty()) {
+				if (font->width(rest) <= wrapW) { lines.push_back(rest); break; }
+				size_t fit = 1;
+				while (fit < rest.size() && font->width(rest.substr(0, fit + 1)) <= wrapW) ++fit;
+				size_t cut = rest.rfind(' ', fit);
+				if (cut == std::string::npos || cut == 0) cut = fit;   // (one long word)
+				lines.push_back(rest.substr(0, cut));
+				rest = rest.substr(cut);
+				while (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+			}
+
 			if (alpha > 0) {
 				const float x = 2;
-				const float y = (float)(baseY - i * 9);
-				std::string msg = guiMessages.at(i).message;
-				this->fill(x, y - 1, x + MAX_MESSAGE_WIDTH, y + 8, (alpha / 2) << 24);
-				glEnable(GL_BLEND);
-
-				font->drawShadow(msg, x, y, 0xffffff + (alpha << 24));
+				// (the message's last line lowest)
+				for (int l = (int)lines.size() - 1; l >= 0 && line < max; --l, ++line) {
+					const float y = (float)(baseY - (int)line * 9);
+					this->fill(x, y - 1, x + wrapW + 4, y + 8, (alpha / 2) << 24);
+					glEnable(GL_BLEND);
+					font->drawShadow(lines[l], x + 1, y, 0xffffff + (alpha << 24));
+				}
 			}
 		}
 	}

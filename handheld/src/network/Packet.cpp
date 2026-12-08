@@ -179,6 +179,9 @@ Packet* MinecraftPackets::createPacket(int id)
 	case PACKET_PLAYEREXHAUSTION:
 		packet = new PlayerExhaustionPacket();
 		break;
+	case PACKET_ACHIEVEMENTS:
+		packet = new AchievementsPacket();
+		break;
 	}
 
     return packet;

@@ -28,6 +28,7 @@ private:
 	bool isGuest() const;
 
 	Button* bBack;
+	Button* bAchievements;
 	Button* bOptions;
 	Button* bSide;    // Open to LAN (host) / Copy Map (guest)
 	Button* bQuit;

@@ -362,6 +362,7 @@ void JavaOptionsScreen::buttonClicked(Button* button)
 		minecraft->setScreen(new JavaOptionListScreen("Video Settings", list));
 	} else if (button == bControls) {
 		minecraft->setScreen(new JavaControlsScreen());
+
 	} else if (button == bGame) {
 		list.push_back(&Options::Option::DIFFICULTY);
 		list.push_back(&Options::Option::THIRD_PERSON);
@@ -682,7 +683,10 @@ void JavaAccountScreen::render(int xm, int ym, float a)
 		drawCenteredString(font, "Logged in as " + minecraft->options.accountUsername, width / 2, top, 0xff80ff80);
 		const std::string uuid = minecraft->options.accountUuid.empty() ? std::string("(fetching...)") : minecraft->options.accountUuid;
 		uuidY = top + 10;
-		drawCenteredString(font, fitText(font, "UUID: " + uuid, width - 20), width / 2, uuidY, DARK_GRAY);
+		// (lights up under the mouse: a click copies it)
+		int ux0, uy0, ux1, uy1;
+		const bool overUuid = uuidRect(ux0, uy0, ux1, uy1) && xm >= ux0 && xm < ux1 && ym >= uy0 && ym < uy1;
+		drawCenteredString(font, fitText(font, "UUID: " + uuid, width - 20), width / 2, uuidY, overUuid ? (int)0xffffff80 : DARK_GRAY);
 		if (!small) drawString(font, "New Username", tbNewName->x, tbNewName->y - 10, GRAY);
 		tbNewName->render(minecraft, xm, ym);
 
@@ -845,9 +849,28 @@ void JavaAccountScreen::focus(TextBox* box)
 	if (box && !box->focused) box->setFocus(minecraft);
 }
 
+bool JavaAccountScreen::uuidRect(int& x0, int& y0, int& x1, int& y1)
+{
+	if (!loggedIn() || minecraft->options.accountUuid.empty()) return false;
+	const bool small = height < 220;
+	const int top = tbNewName->y - (small ? 20 : 36);
+	const int w = minecraft->font->width(fitText(minecraft->font, "UUID: " + minecraft->options.accountUuid, width - 20));
+	x0 = width / 2 - w / 2 - 2; x1 = width / 2 + w / 2 + 2;
+	y0 = top + 9; y1 = top + 19;
+	return true;
+}
+
 void JavaAccountScreen::mouseClicked(int x, int y, int buttonNum)
 {
 	if (buttonNum == MouseAction::ACTION_LEFT) {
+		// your UUID: copied, for server.properties' ops= and the like
+		int ux0, uy0, ux1, uy1;
+		if (uuidRect(ux0, uy0, ux1, uy1) && x >= ux0 && x < ux1 && y >= uy0 && y < uy1) {
+			playClick(minecraft);
+			status = minecraft->platform()->setClipboardText(minecraft->options.accountUuid)
+				? "UUID copied to the clipboard" : "Couldn't copy the UUID";
+			return;
+		}
 		std::vector<TextBox*> boxes = visibleBoxes();
 		for (size_t i = 0; i < boxes.size(); ++i) {
 			TextBox* b = boxes[i];

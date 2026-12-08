@@ -8,7 +8,9 @@
 #                                        (backend/accounts.db); one account can then
 #                                        only be playing on one server at a time
 #
-# Environment overrides: PORT (default 19132), DIFFICULTY (default normal), JOBS.
+# Environment overrides: PORT (default 19132), DIFFICULTY (default normal), JOBS,
+# OPS (operators by account UUID, comma-separated; needs --accounts), e.g.
+#   OPS=17fbfe7a-3d1f-47be-a219-72af81d8e21c tools/run_test_server.sh --accounts
 # The world and config live in tools/testserver/ (ignored by git).
 
 set -euo pipefail
@@ -20,6 +22,7 @@ DATA_DIR="$TOOLS_DIR/testserver"
 NAME="cubextesting"
 PORT="${PORT:-19132}"
 DIFFICULTY="${DIFFICULTY:-normal}"
+OPS="${OPS:-}"
 
 ACCOUNTSDB=""
 for arg in "$@"; do
@@ -63,6 +66,12 @@ difficulty=$DIFFICULTY
 CONF
 if [ -n "$ACCOUNTSDB" ]; then
   echo "accountsdb=$ACCOUNTSDB" >> "$CONFIG"
+fi
+if [ -n "$OPS" ]; then
+  echo "ops=$OPS" >> "$CONFIG"
+  if [ -z "$ACCOUNTSDB" ]; then
+    echo "Note: OPS needs --accounts (players only have a UUID when they log in)."
+  fi
 fi
 
 # 3. Run

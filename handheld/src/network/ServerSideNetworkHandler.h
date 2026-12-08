@@ -7,6 +7,8 @@
 #include "../raknet/RakNetTypes.h"
 #include "../raknet/PacketPriority.h"
 #include "../world/level/LevelListener.h"
+#include <set>
+#include <string>
 #include <string>
 #include <vector>
 #include <map>
@@ -28,6 +30,13 @@ namespace RakNet { class BitStream; }
 class ServerSideNetworkHandler : public NetEventCallback, public LevelListener, public BroadcastFilter
 {
 public:
+	// Operators by account UUID, from the dedicated server's server.properties
+	// (ops=...). Lower case. Only logged-in players have a UUID, so these
+	// need the server's accounts (accountsdb=) to be on.
+	static std::set<std::string> configOperatorUuids;
+	static void setConfigOperators(const std::string& list);   // comma/space separated
+	// (everyone's chat: also used for achievement announcements)
+	void broadcastChatMessage(const std::string& message);
 	ServerSideNetworkHandler(Minecraft* minecraft, IRakNetInstance* raknetInstance);
 	virtual ~ServerSideNetworkHandler();
 
@@ -96,8 +105,9 @@ private:
 
 	void redistributePacket(Packet* packet, const RakNet::RakNetGUID& fromPlayer);
 	void displayGameMessage(const std::string& message);
-	void broadcastChatMessage(const std::string& message);
-	bool handleChatCommand(Player* player, const std::string& message);
+	// isHost: typed by the player whose game this is (singleplayer, or the
+	// host of a LAN game): always allowed. Everyone else: operators only.
+	bool handleChatCommand(Player* player, const std::string& message, bool isHost);
 	bool isOperator(Player* player);
 	Player* findPlayerByName(const std::string& name);
 

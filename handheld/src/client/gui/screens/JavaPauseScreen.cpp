@@ -1,17 +1,19 @@
 #include "JavaPauseScreen.h"
 #include "JavaOptionsScreen.h"
+#include "JavaAchievementsScreen.h"
 #include "../../../network/RakNetInstance.h"
 #include "../../../network/ServerSideNetworkHandler.h"
 #include "../../../util/Mth.h"
 
 JavaPauseScreen::JavaPauseScreen()
-:	bBack(0), bOptions(0), bSide(0), bQuit(0)
+:	bBack(0), bAchievements(0), bOptions(0), bSide(0), bQuit(0)
 {
 }
 
 JavaPauseScreen::~JavaPauseScreen()
 {
 	delete bBack;
+	delete bAchievements;
 	delete bOptions;
 	delete bSide;
 	delete bQuit;
@@ -30,11 +32,13 @@ bool JavaPauseScreen::isGuest() const
 void JavaPauseScreen::init()
 {
 	bBack    = new Button(1, "Back to Game");
+	bAchievements = new Button(5, "Achievements");
 	bOptions = new Button(2, "Options...");
 	bSide    = new Button(3, "Open to LAN");
 	bQuit    = new Button(4, isGuest() ? "Disconnect" : "Save and Quit to Title");
 
 	buttons.push_back(bBack);
+	buttons.push_back(bAchievements);
 	buttons.push_back(bOptions);
 	buttons.push_back(bSide);
 	buttons.push_back(bQuit);
@@ -72,14 +76,15 @@ void JavaPauseScreen::setupPositions()
 	const int left = width / 2 - bw / 2;
 
 	int y = height / 4 + 8;
-	const int total = step * 2 + (small ? 4 : 24) + 20;
+	const int total = step * 3 + (small ? 4 : 24) + 20;
 	if (y < 36) y = 36;
 	if (y + total > height - 8) y = Mth::Max(28, height - 8 - total);
 
 	bBack->x = left;               bBack->y = y;                 bBack->width = bw;      bBack->height = 20;
-	bOptions->x = left;            bOptions->y = y + step;       bOptions->width = half; bOptions->height = 20;
-	bSide->x = left + bw - half;   bSide->y = y + step;          bSide->width = half;    bSide->height = 20;
-	bQuit->x = left;               bQuit->y = y + step * 2 + (small ? 4 : 24); bQuit->width = bw; bQuit->height = 20;
+	bAchievements->x = left;       bAchievements->y = y + step;  bAchievements->width = bw; bAchievements->height = 20;
+	bOptions->x = left;            bOptions->y = y + step * 2;   bOptions->width = half; bOptions->height = 20;
+	bSide->x = left + bw - half;   bSide->y = y + step * 2;      bSide->width = half;    bSide->height = 20;
+	bQuit->x = left;               bQuit->y = y + step * 3 + (small ? 4 : 24); bQuit->width = bw; bQuit->height = 20;
 }
 
 void JavaPauseScreen::render(int xm, int ym, float a)
@@ -94,6 +99,8 @@ void JavaPauseScreen::buttonClicked(Button* button)
 {
 	if (button == bBack) {
 		minecraft->setScreen(NULL);
+	} else if (button == bAchievements) {
+		minecraft->setScreen(new JavaAchievementsScreen());
 	} else if (button == bOptions) {
 		minecraft->setScreen(createOptionsScreen());   // (comes back here when closed)
 	} else if (button == bSide) {

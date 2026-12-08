@@ -291,8 +291,11 @@ void Level::tickTiles() {
 		for (int i = 0; i < pollChunkOffsetsSize; i += 2) {
 			const int xp = xx + pollChunkOffsets[i];
 			const int zp = zz + pollChunkOffsets[i+1];
-			if (xp >= 0 && xp < CHUNK_CACHE_WIDTH &&
-				zp >= 0 && zp < CHUNK_CACHE_WIDTH)
+			// (the 0..CHUNK_CACHE_WIDTH bounds are an old fixed-size world's:
+			// an infinite one's chunks are everywhere, and outside them nothing
+			// ever got a random tick - no crops, saplings, grass or leaf decay)
+			if (isInfinite() || (xp >= 0 && xp < CHUNK_CACHE_WIDTH &&
+				zp >= 0 && zp < CHUNK_CACHE_WIDTH))
 				_chunksToPoll.insert(ChunkPos(xp, zp));
 		}
     }

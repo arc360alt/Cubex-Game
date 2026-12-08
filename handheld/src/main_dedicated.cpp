@@ -10,6 +10,7 @@
 #include "world/level/Level.h"
 #include "world/level/chunk/ChunkSource.h"
 #include "server/ArgumentsSettings.h"
+#include "network/ServerSideNetworkHandler.h"
 #include "platform/CThread.h"
 #include "platform/time.h"
 #include "SharedConstants.h"
@@ -66,6 +67,9 @@ int main(int numArguments, char* pszArgs[]) {
 	((MAIN_CLASS*)g_app)->externalStoragePath = aSettings.getExternalPath();
 	((MAIN_CLASS*)g_app)->externalCacheStoragePath = aSettings.getCachePath();
 	((MAIN_CLASS*)g_app)->accountsDbPath = aSettings.getAccountsDbPath();
+	ServerSideNetworkHandler::setConfigOperators(aSettings.getOperatorUuids());
+	if (!ServerSideNetworkHandler::configOperatorUuids.empty())
+		printf("Operators by account UUID: %d (from ops=)\n", (int)ServerSideNetworkHandler::configOperatorUuids.size());
 
 	g_app->init(appContext);
 	const int serverGameType = LevelSettings::validateGameType(aSettings.getGameType());

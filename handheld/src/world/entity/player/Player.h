@@ -4,6 +4,7 @@
 //package net.minecraft.world.entity.player;
 
 #include "Abilities.h"
+#include <stdint.h>
 #include "../Mob.h"
 #include "../../Pos.h"
 #include "../../food/SimpleFoodData.h"
@@ -202,6 +203,9 @@ public:
     // getCapeTexture() below.
     std::string capeTexture;
     int dimension;
+	// Unlocked achievements, a bit each (Achievements::all()'s order);
+	// online, a client's copy comes from the server (AchievementsPacket)
+	uint64_t achievements;
 
 	Abilities abilities;
 	SimpleFoodData foodData;

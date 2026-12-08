@@ -62,8 +62,21 @@ public:
         return biome ? biome->leafColor : FoliageColor::getDefaultColor();
     }
 
+    // Decay needs the chunks round a leaf in memory (the check looks 4-5
+    // blocks out, and a tick isn't even scheduled within 8 of one that
+    // isn't). A dedicated server only has what players asked for: a slice of
+    // leaves by a chunk it hadn't got used to stay forever. So, on the
+    // server, get them in (as reading a block there would).
+    static void loadAround(Level* level, int x, int z, int r) {
+        if (level->isClientSide) return;
+        for (int cx = (x - r) >> 4; cx <= (x + r) >> 4; ++cx)
+            for (int cz = (z - r) >> 4; cz <= (z + r) >> 4; ++cz)
+                if (!level->hasChunk(cx, cz)) level->getChunk(cx, cz);
+    }
+
     void neighborChanged(Level* level, int x, int y, int z, int type) {
         int currentData = level->getData(x, y, z);
+        loadAround(level, x, z, 8);
         if ((currentData & PERSISTENT_LEAF_BIT) == 0) {
             if ((currentData & UPDATE_LEAF_BIT) == 0)
                 level->setDataNoUpdate(x, y, z, currentData | UPDATE_LEAF_BIT);
@@ -74,6 +87,7 @@ public:
     void onRemove(Level* level, int x, int y, int z) {
         int r = 1;
         int r2 = r + 1;
+        loadAround(level, x, z, 9);
 
         if (level->hasChunksAt(x - r2, y - r2, z - r2, x + r2, y + r2, z + r2)) {
             for (int xo = -r; xo <= r; xo++)
@@ -106,6 +120,7 @@ public:
             const int W = 32;
             const int WW = W * W;
             const int WO = W / 2;
+            loadAround(level, x, z, r2);
             if (!checkBuffer) {
                 checkBuffer = new int[W * W * W];
                 // (the cells just outside the searched cube are read too: keep them "air")

@@ -1,4 +1,6 @@
 #include "Mob.h"
+#include "../achievement/Achievements.h"
+#include "player/Player.h"
 
 #include <cmath>
 
@@ -487,6 +489,8 @@ void Mob::knockback( Entity* source, int dmg, float xd, float zd )
 void Mob::die( Entity* source )
 {
 	if (deathScore > 0 && source != NULL) source->awardKillScore(this, deathScore);
+	if (!level->isClientSide && source != NULL && source->isPlayer())
+		Achievements::onKill((Player*)source, this);
 
 	if (!level->isClientSide) {
 		if (!isBaby()) {
