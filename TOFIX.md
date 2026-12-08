@@ -4,3 +4,4 @@
 - Empty spawner cage: the spawner is a plain cage with no spinning mob inside.
 - Fireballs don't light blocks: fire is still disabled in this engine.
 - Single player only: pearls, eyes and blazes have no multiplayer networking.
+- Add an achevment system with its own menu and chat messages when you unlock one
