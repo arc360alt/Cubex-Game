@@ -45,7 +45,8 @@ void JavaTitleScreen::init()
 	copyright = "\xffMojang AB";   // (as on the old start menu: \xff is the font's copyright sign)
 
 	std::srand((unsigned)std::time(nullptr));
-	splash = SPLASH_TEXTS[std::rand() % SPLASH_TEXTS.size()];
+	splashIndex = std::rand() % (int)SPLASH_TEXTS.size();
+	splash = SPLASH_TEXTS[splashIndex];
 
 	updateLicense();
 }
@@ -172,6 +173,11 @@ void JavaTitleScreen::keyPressed(int key)
 {
 	// (Escape does nothing here, like Java: quitting is a button)
 	if (key == Keyboard::KEY_ESCAPE) return;
+	// Easter egg: Up arrow shows the next splash
+	if (key == Keyboard::KEY_UP && !SPLASH_TEXTS.empty()) {
+		splashIndex = (splashIndex + 1) % (int)SPLASH_TEXTS.size();
+		splash = SPLASH_TEXTS[splashIndex];
+	}
 }
 
 bool JavaTitleScreen::handleBackEvent(bool isDown)

@@ -37,6 +37,7 @@ private:
 	std::string version;
 	std::string copyright;
 	std::string splash;
+	int splashIndex;   // (Up arrow steps through them: an easter egg)
 };
 
 #endif /*NET_MINECRAFT_CLIENT_GUI_SCREENS__JavaTitleScreen_H__*/

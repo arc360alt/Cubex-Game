@@ -44,4 +44,9 @@ static const std::vector<std::string> SPLASH_TEXTS = {
     "Look at that sunset!",
     "Ssssssurprise!",
     "Please dont sue us mojang!",
+    "End Update?",
+    "Not Minecraft Java!",
+    "uhhh",
+    "Not Written in Java! (C++ and C)",
+    "Keevo1776 is a big dumb",
 };

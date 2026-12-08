@@ -26,6 +26,12 @@ public:
         return Tile::leaves->getTexture(0, itemAuxValue);
     }
 
+    // named after the species (tile.leaves.oak / .spruce / .birch)
+    std::string getDescriptionId(const ItemInstance* instance) const {
+        static const char* SPECIES[] = { "oak", "spruce", "birch", "oak" };
+        return super::getDescriptionId() + "." + SPECIES[instance->getAuxValue() & LeafTile::LEAF_TYPE_MASK];
+    }
+
     int getColor(int data) {
         if ((data & LeafTile::EVERGREEN_LEAF) == LeafTile::EVERGREEN_LEAF) {
             return FoliageColor::getEvergreenColor();

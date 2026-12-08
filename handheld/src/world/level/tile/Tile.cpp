@@ -20,6 +20,7 @@
 
 #include "../../item/AuxDataTileItem.h"
 #include "../../item/LeafTileItem.h"
+#include "../../item/LogTileItem.h"
 #include "../../item/StoneSlabTileItem.h"
 #include "../../item/SaplingTileItem.h"
 #include "../../item/ItemCategory.h"
@@ -352,7 +353,7 @@ void Tile::initTiles() {
 	// @note: Make sure those different items are handled in ItemInHandRenderer::renderItem
 	//
 	Item::items[cloth->id] = (new ClothTileItem(cloth->id - 256))->setCategory(ItemCategory::Structures)->setDescriptionId("cloth");
-	Item::items[treeTrunk->id] = (new AuxDataTileItem(treeTrunk->id - 256, treeTrunk))->setCategory(ItemCategory::Structures)->setDescriptionId("log");
+	Item::items[treeTrunk->id] = (new LogTileItem(treeTrunk->id - 256, treeTrunk))->setCategory(ItemCategory::Structures)->setDescriptionId("log");
 	Item::items[stoneBrickSmooth->id] = (new AuxDataTileItem(stoneBrickSmooth->id - 256, stoneBrickSmooth))->setCategory(ItemCategory::Structures)->setDescriptionId("stonebricksmooth");
 	Item::items[stoneSlabHalf->id] = (new StoneSlabTileItem(stoneSlabHalf->id - 256))->setCategory(ItemCategory::Structures)->setDescriptionId("stoneSlab");
 	Item::items[sapling->id] = (new SaplingTileItem(sapling->id - 256))->setCategory(ItemCategory::Structures)->setDescriptionId("sapling");
@@ -367,8 +368,13 @@ void Tile::initTiles() {
 				Item::items[i] = new TileItem(i - 256);
 				Item::items[i]->category = Tile::tiles[i]->category;
 			}
-			// Check for missing category
-			if (Item::items[i]->category == -1)
+			// Check for missing category (some blocks are left out of the
+			// creative menu on purpose: placed doors - their items are in it -
+			// the portals and the spawner, as on Java)
+			const bool hiddenOnPurpose = tiles[i] == door_wood || tiles[i] == door_iron
+				|| tiles[i] == door_spruce || tiles[i] == door_birch
+				|| tiles[i] == portalTile || tiles[i] == endPortal || tiles[i] == mobSpawner;
+			if (Item::items[i]->category == -1 && !hiddenOnPurpose)
 				LOGE("Error: Missing category for tile %d: %s\n", tiles[i]->id, tiles[i]->getDescriptionId().c_str());
         }
     }
