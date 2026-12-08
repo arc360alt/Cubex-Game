@@ -32,6 +32,19 @@ SimpleChooseLevelScreen::SimpleChooseLevelScreen(const std::string& levelName)
 {
 }
 
+void SimpleChooseLevelScreen::prefill(const std::string& seedText, int gameType_, int worldType_)
+{
+	initialSeed = seedText;
+	gameType = gameType_;
+	worldType = worldType_;
+}
+
+// Back to where we came from: the world list (or the start menu for the demo).
+void SimpleChooseLevelScreen::goBack()
+{
+	minecraft->screenChooser.setScreen(levelName == "_DemoLevel" ? SCREEN_STARTMENU : SCREEN_SELECTWORLD);
+}
+
 SimpleChooseLevelScreen::~SimpleChooseLevelScreen()
 {
 	delete bTitle;
@@ -54,7 +67,7 @@ void SimpleChooseLevelScreen::init()
 	bCancel    = new Touch::TButton(5, "Cancel");
 	tbWorldName = new TextBox(10, levelName == "_DemoLevel" ? std::string("New World") : levelName);
 	tbWorldName->h = 24;
-	tbSeed = new TextBox(11, "");
+	tbSeed = new TextBox(11, initialSeed);
 	tbSeed->h = 24;
 	updateToggleLabels();
 
@@ -152,7 +165,7 @@ void SimpleChooseLevelScreen::render( int xm, int ym, float a )
 void SimpleChooseLevelScreen::buttonClicked( Button* button )
 {
 	if (button == bBack || button == bCancel) {
-		minecraft->screenChooser.setScreen(SCREEN_STARTMENU);
+		goBack();
 		return;
 	}
 	if (button == bGameMode) {
@@ -219,6 +232,10 @@ void SimpleChooseLevelScreen::keyboardNewChar(char inputChar)
 
 void SimpleChooseLevelScreen::keyPressed(int key)
 {
+	if (key == Keyboard::KEY_ESCAPE) { // back to the world list, not the start menu
+		goBack();
+		return;
+	}
 	bool wFocus = tbWorldName && tbWorldName->focused;
 	bool sFocus = tbSeed && tbSeed->focused;
 
@@ -250,6 +267,6 @@ void SimpleChooseLevelScreen::mouseClicked(int mx, int my, int btn)
 
 bool SimpleChooseLevelScreen::handleBackEvent(bool isDown) {
 	if (!isDown)
-		minecraft->screenChooser.setScreen(SCREEN_STARTMENU);
+		goBack();
 	return true;
 }

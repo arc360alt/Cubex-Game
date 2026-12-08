@@ -1,6 +1,7 @@
 #include "OptionsScreen.h"
 
 #include "StartMenuScreen.h"
+#include "JavaOptionsScreen.h"
 #include "DialogDefinitions.h"
 #include "../../Minecraft.h"
 #include "../../../AppPlatform.h"
@@ -128,6 +129,7 @@ OptionsScreen::OptionsScreen()
   txtNewUsername(NULL),
   _accountStatus(""),
   selectedCategory(0),
+  _returnToJavaOptions(false),
   _capesFetched(false),
   _catScrollY(0),
   _catScrollVelocity(0),
@@ -287,7 +289,7 @@ void OptionsScreen::setupPositions() {
 		(*it)->width = width - catW - 2;
 		(*it)->setupPositions();
 	}
-	selectCategory(0);
+	selectCategory(selectedCategory);   // (stay on the same tab when the window changes size)
 
 	if (btnBrowseSkin) {
 		int catW2 = (categoryButtons.size() > 0) ? categoryButtons[0]->width : 80;
@@ -765,6 +767,10 @@ void OptionsScreen::keyPressed(int key) {
 // opened in game, otherwise the title screen.
 void OptionsScreen::close() {
     minecraft->reloadOptions();
+    if (_returnToJavaOptions) {
+        minecraft->setScreen(createOptionsScreen());
+        return;
+    }
     if (minecraft->level && minecraft->isLevelGenerated())
         minecraft->screenChooser.setScreen(SCREEN_PAUSE);
     else

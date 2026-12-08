@@ -176,6 +176,9 @@ Packet* MinecraftPackets::createPacket(int id)
 	case PACKET_CHANGEDIMENSION:
 		packet = new ChangeDimensionPacket();
 		break;
+	case PACKET_PLAYEREXHAUSTION:
+		packet = new PlayerExhaustionPacket();
+		break;
 	}
 
     return packet;

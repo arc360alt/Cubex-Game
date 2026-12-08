@@ -1145,6 +1145,33 @@
     <ClCompile Include="..\..\src\client\gui\screens\SimpleChooseLevelScreen.cpp">
       <Filter>Source Files\client\gui\screens</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\WorldSelectScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaTitleScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaOptionsScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaMultiplayerScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaInventoryScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaPauseScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaFurnaceScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaChestScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaCreativeScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\client\gui\screens\crafting\WorkbenchScreen.cpp">
       <Filter>Source Files\client\gui\screens\crafting</Filter>
     </ClCompile>

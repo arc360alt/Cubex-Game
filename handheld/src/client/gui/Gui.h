@@ -35,7 +35,9 @@ public:
 	bool isInside(int x, int y);
 	RectangleArea getRectangleArea(int extendSide);
 	void getSlotPos(int slot, int& posX, int& posY);
-	int getNumSlots();
+	int getNumSlots();      // slots on the hotbar, counting the "..." one
+	int getNumItemSlots();  // the ones that hold items
+	bool hasMoreButton();   // the "..." slot that opens the inventory (not on PC: E does)
 
 	void handleClick(int button, int x, int y);
 	void handleKeyPressed( int key );

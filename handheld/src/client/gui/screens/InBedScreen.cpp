@@ -47,3 +47,73 @@ void InBedScreen::buttonClicked( Button* button ) {
 		minecraft->setScreen(NULL);
 	}
 }
+
+//
+// PC: Java's in-bed chat
+//
+#include "../Gui.h"
+#include "../Font.h"
+#include "../components/TextBox.h"
+#include "../../../platform/input/Keyboard.h"
+#include "../../../util/Mth.h"
+
+JavaInBedScreen::JavaInBedScreen()
+:	bLeave(0)
+{
+}
+
+JavaInBedScreen::~JavaInBedScreen()
+{
+	delete bLeave;
+}
+
+void JavaInBedScreen::init()
+{
+	ChatScreen::init();
+	bLeave = new Button(1, "Leave Bed");
+	buttons.push_back(bLeave);
+}
+
+void JavaInBedScreen::setupPositions()
+{
+	ChatScreen::setupPositions();
+	bLeave->width = Mth::Min(200, width - 20);
+	bLeave->height = 20;
+	bLeave->x = width / 2 - bLeave->width / 2;
+	bLeave->y = height - 48;
+}
+
+void JavaInBedScreen::render(int xm, int ym, float a)
+{
+	glEnable2(GL_BLEND);
+	glBlendFunc2(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	minecraft->gui.renderChatMessages(bLeave->y - 4, 20, true, minecraft->font);
+	fill(2, height - 24, width - 2, height - 2, 0x80000000);
+	if (textBox) textBox->render(minecraft, xm, ym);
+	Screen::render(xm, ym, a);
+	glDisable2(GL_BLEND);
+}
+
+void JavaInBedScreen::wakeUp()
+{
+	// (this closes the screen, so nothing of ours is touched after it)
+	minecraft->player->stopSleepInBed(true, true, true);
+}
+
+bool JavaInBedScreen::handleBackEvent(bool isDown)
+{
+	if (!isDown) wakeUp();
+	return true;
+}
+
+void JavaInBedScreen::keyPressed(int eventKey)
+{
+	if (eventKey == Keyboard::KEY_ESCAPE) { wakeUp(); return; }
+	if (eventKey == Keyboard::KEY_RETURN) { sendMessage(false); return; }
+	if (textBox) textBox->handleEditKey(eventKey);
+}
+
+void JavaInBedScreen::buttonClicked(Button* button)
+{
+	if (button == bLeave) wakeUp();
+}

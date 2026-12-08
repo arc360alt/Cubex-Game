@@ -46,7 +46,7 @@ bool ChatScreen::handleBackEvent(bool isDown) {
 	return true;
 }
 
-void ChatScreen::sendMessage() {
+void ChatScreen::sendMessage(bool close) {
 	if (!textBox)
 		return;
 
@@ -75,7 +75,8 @@ void ChatScreen::sendMessage() {
 		}
 	}
 
-	minecraft->setScreen(NULL);
+	if (close) minecraft->setScreen(NULL);
+	else if (textBox) { textBox->text = ""; textBox->cursorPos = -1; }
 }
 
 void ChatScreen::keyPressed(int eventKey) {

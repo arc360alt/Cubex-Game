@@ -31,7 +31,7 @@ public:
 
     ItemInstance useTimeDepleted(ItemInstance* instance, Level* level, Player* player) {
         instance->count--;
-        player->foodData.addHunger(nutrition, (float)nutrition * saturationModifier * 2.0f);
+        player->foodData.eat(nutrition, saturationModifier);
         level->playSound(player, "random.burp", 0.5f, level->random.nextFloat() * 0.1f + 0.9f);
         return *instance;
     }
@@ -55,11 +55,9 @@ public:
         return nutrition;
     }
 
-	/*
     float getSaturationModifier() {
         return saturationModifier;
     }
-	*/
 
     bool isMeat() {
         return _isMeat;

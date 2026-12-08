@@ -2,145 +2,119 @@
 #include "FoodConstants.h"
 #include "../item/FoodItem.h"
 #include "../entity/player/Player.h"
+#include "../level/Level.h"
 #include "../Difficulty.h"
-#include "../../platform/time.h"
+#include "../../util/Mth.h"
+
+const float SimpleFoodData::MAX_SATURATION = 20.0f;
+const float SimpleFoodData::START_SATURATION = 5.0f;
+const float SimpleFoodData::EXHAUSTION_DROP = 4.0f;
+const float SimpleFoodData::MAX_EXHAUSTION = 40.0f;
 
 SimpleFoodData::SimpleFoodData()
-:	foodLevel(20),  // Start with full hunger like Minecraft
-	saturation(5)   // Start with some saturation too
+:	foodLevel(MAX_FOOD),
+	saturation(START_SATURATION),
+	exhaustion(0),
+	tickTimer(0),
+	healCarry(0)
 {
 }
 
-void SimpleFoodData::eat( int food ) {
-	foodLevel = Mth::Min(food + foodLevel, FoodConstants::MAX_FOOD);
+void SimpleFoodData::reset() {
+	foodLevel = MAX_FOOD;
+	saturation = START_SATURATION;
+	exhaustion = 0;
+	tickTimer = 0;
+	healCarry = 0;
 }
 
-void SimpleFoodData::eat( FoodItem* item ) {
-	eat(item->getNutrition());
+void SimpleFoodData::eat(int nutrition, float saturationModifier) {
+	foodLevel = Mth::Min(nutrition + foodLevel, MAX_FOOD);
+	saturation = Mth::Min(saturation + (float)nutrition * saturationModifier * 2.0f, (float)foodLevel);
+}
+
+void SimpleFoodData::eat(FoodItem* item) {
+	eat(item->getNutrition(), item->getSaturationModifier());
+}
+
+void SimpleFoodData::addExhaustion(float amount) {
+	exhaustion = Mth::Min(exhaustion + amount, MAX_EXHAUSTION);
 }
 
 void SimpleFoodData::tick(Player* player) {
+	// creative players don't get hungry
+	if (player->abilities.invulnerable || player->abilities.instabuild) {
+		foodLevel = MAX_FOOD;
+		exhaustion = 0;
+		tickTimer = 0;
+		return;
+	}
 
+	const int difficulty = player->level->difficulty;
 
-    // Skip hunger logic if in creative mode
-    if (player->isCreativeModeAllowed()) {
-        foodLevel = 20;
-        saturation = 20.0f;
-        return;
-    }
+	// exhaustion -> saturation -> food
+	if (exhaustion > EXHAUSTION_DROP) {
+		exhaustion -= EXHAUSTION_DROP;
+		if (saturation > 0) {
+			saturation = Mth::Max(saturation - 1.0f, 0.0f);
+		} else if (difficulty != Difficulty::PEACEFUL) {
+			foodLevel = Mth::Max(foodLevel - 1, 0);
+		}
+	}
 
-    if (player->level->difficulty == Difficulty::PEACEFUL) {
-        foodLevel = 20;
-        saturation = 20.0f;
-        return;
-    }
+	// Peaceful: health and food both refill on their own
+	// (1 health a second, 1 food every half second).
+	if (difficulty == Difficulty::PEACEFUL) {
+		if (player->isHurt() && player->tickCount % 20 == 0)
+			player->heal(1);
+		if (needsFood() && player->tickCount % 10 == 0)
+			foodLevel++;
+	}
 
-    // Health regen when food is high enough
-    // Saturation is not consumed here — it is already drained by sprinting/walking.
-    if (foodLevel >= 18 && player->health < player->getMaxHealth()) {
-        if (player->tickCount % 10 == 0) {
-            player->heal(1);
-        }
-    }
+	const bool hurt = player->isHurt();
+	if (saturation > 0 && hurt && foodLevel >= MAX_FOOD) {
+		// full bar with saturation to spare: fast healing, paid for with saturation
+		if (++tickTimer >= 10) {
+			float f = Mth::Min(saturation, 6.0f);
+			healCarry += f / 6.0f;
+			addExhaustion(f);
+			tickTimer = 0;
+		}
+	} else if (foodLevel >= FoodConstants::HEAL_LEVEL && hurt) {
+		// 18+ food: slow healing
+		if (++tickTimer >= FoodConstants::HEALTH_TICK_COUNT) {
+			healCarry += 1.0f;
+			addExhaustion(6.0f);
+			tickTimer = 0;
+		}
+	} else if (foodLevel <= 0) {
+		// starving: easy stops at 5 hearts, normal at half a heart, hard kills
+		if (++tickTimer >= FoodConstants::HEALTH_TICK_COUNT) {
+			if (player->health > 10 || difficulty == Difficulty::HARD
+					|| (player->health > 1 && difficulty == Difficulty::NORMAL))
+				player->starve(1);
+			tickTimer = 0;
+		}
+	} else {
+		tickTimer = 0;
+	}
 
-    // Track position ourselves so this works on both server (where xo==x due to lerpTo)
-    // and client. lastTickPosValid gates the first tick so we don't get a huge jump.
-    float horizontalDistance = 0.0f;
-    if (lastTickPosValid) {
-        const float dx = player->x - lastTickX;
-        const float dz = player->z - lastTickZ;
-        horizontalDistance = Mth::sqrt(dx * dx + dz * dz);
-    }
-    lastTickX = player->x;
-    lastTickZ = player->z;
-    lastTickPosValid = true;
-
-    // Time-based hunger rates (independent of server tick speed):
-    // - walking: 1 hunger point per 90s (~1.5 min)
-    // - sprinting: 1 hunger point per 45s
-    static const float WALK_SECONDS_PER_POINT = 90.0f;
-    static const float SPRINT_SECONDS_PER_POINT = 45.0f;
-
-    const float now = getTimeS();
-    if (lastFoodTickTime <= 0.0f) {
-        lastFoodTickTime = now;
-    }
-    float dt = now - lastFoodTickTime;
-    lastFoodTickTime = now;
-
-    // Clamp bad deltas (pauses, clock jumps).
-    if (dt < 0.0f) dt = 0.0f;
-    if (dt > 0.25f) dt = 0.25f;
-
-    const bool isMoving = horizontalDistance > 0.001f;
-    const float speed = (dt > 0.0f) ? (horizontalDistance / dt) : 0.0f;
-    // Walk speed is ~4.3 blocks/s; sprint speed is ~5.6 blocks/s.
-    // Threshold at 5.0 so normal walking is never misclassified as sprinting.
-    const bool isSprinting = speed > 5.0f;
-
-    if (isMoving) {
-        if (isSprinting) {
-            sprintHungerSeconds += dt;
-            while (sprintHungerSeconds >= SPRINT_SECONDS_PER_POINT) {
-                sprintHungerSeconds -= SPRINT_SECONDS_PER_POINT;
-                if (foodLevel > 0) foodLevel--;
-                if (saturation > 0.0f) {
-                    saturation -= 0.5f;
-                    if (saturation < 0.0f) saturation = 0.0f;
-                }
-            }
-        } else {
-            walkHungerSeconds += dt;
-            while (walkHungerSeconds >= WALK_SECONDS_PER_POINT) {
-                walkHungerSeconds -= WALK_SECONDS_PER_POINT;
-                if (foodLevel > 0) foodLevel--;
-            }
-        }
-    } else {
-        hungerTickTimer = 0;
-    }
-
-    // Starvation damage
-    if (foodLevel <= 0) {
-        starvationTimer++;
-        if (starvationTimer >= 80) {
-            starvationTimer = 0;
-            if (player->health > 1)
-                player->hurt(player, 1);
-        }
-    } else {
-        starvationTimer = 0;
-    }
-}
-
-void SimpleFoodData::sprintConsume() {
-    if (saturation > 0) {
-        saturation -= 0.5f;  // Sprint costs saturation first
-    } else if (foodLevel > 0) {
-        foodLevel -= 1;  // Then hunger
-    }
-}
-
-void SimpleFoodData::addHunger(int amount, float sat) {
-    foodLevel = Mth::Min(foodLevel + amount, 20);
-    saturation = Mth::Min(saturation + sat, 20.0f);
-    starvationTimer = 0;
-    walkHungerSeconds = 0.0f;
-    sprintHungerSeconds = 0.0f;
-    lastFoodTickTime = 0.0f;
-    lastTickPosValid = false;
+	if (healCarry >= 1.0f) {
+		int whole = (int)healCarry;
+		healCarry -= whole;
+		if (hurt) player->heal(whole);
+	}
+	if (!player->isHurt()) healCarry = 0;
 }
 
 void SimpleFoodData::setHunger(int hunger) {
-    foodLevel = Mth::Min(Mth::Max(hunger, 0), 20);
-    if (foodLevel > 0) {
-        // Cancel any pending starvation so the player can't be damaged
-        // immediately after food is restored (e.g. on respawn).
-        starvationTimer = 0;
-        walkHungerSeconds = 0.0f;
-        sprintHungerSeconds = 0.0f;
-        lastFoodTickTime = 0.0f;
-        lastTickPosValid = false;
-    }
+	foodLevel = Mth::Min(Mth::Max(hunger, 0), MAX_FOOD);
 }
 
+void SimpleFoodData::setSaturation(float sat) {
+	saturation = Mth::Min(Mth::Max(sat, 0.0f), MAX_SATURATION);
+}
+
+void SimpleFoodData::setExhaustion(float e) {
+	exhaustion = Mth::Min(Mth::Max(e, 0.0f), MAX_EXHAUSTION);
+}

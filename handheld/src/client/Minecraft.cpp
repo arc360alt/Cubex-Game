@@ -99,6 +99,20 @@
 #include "gamemode/CreatorMode.h"
 #ifndef STANDALONE_SERVER
 #include "gui/screens/ArmorScreen.h"
+#if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+#include "gui/screens/JavaInventoryScreen.h"
+#include "gui/screens/JavaCreativeScreen.h"
+#endif
+
+// E: Java's inventory (or creative inventory) on PC, the armor screen otherwise
+static Screen* createInventoryScreen(Minecraft* mc)
+{
+#if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+	if (!mc->isCreativeMode()) return new JavaInventoryScreen();
+	return new JavaCreativeScreen();
+#endif
+	return new ArmorScreen();
+}
 #include "gui/screens/MapScreen.h"
 #endif
 #include "../world/level/levelgen/synth/ImprovedNoise.h"
@@ -300,6 +314,30 @@ void Minecraft::selectLevel( const std::string& levelId, const std::string& leve
 	setLevel(level, "Generating level");
 	setIsCreativeMode(level->getLevelData()->getGameType() == GameType::Creative);
 	_running = true;
+}
+
+// Put a player loaded from the save back on their feet.
+//
+// Their position is saved as eye height, and the feet are worked back out on
+// load (y - 1.62, as floats): for some heights (standing on y=31 or 32, say)
+// that lands a hair *below* the floor, and so does a step-up still being
+// smoothed out when the game saved. Either way the player "overlaps" the
+// block they stand on, and resetPos(), which climbs a whole block at a time
+// until nothing overlaps, then climbs into the ceiling and on up through the
+// rock: in a tunnel that means waking up on the surface. So first lift them
+// the little bit (up to a block) that clears them; resetPos() is then left
+// for someone really buried (a chunk that didn't save, say).
+static void settleLoadedPlayer(Level* level, Player* player)
+{
+	const float x = player->x, y = player->y, z = player->z;
+	player->setPos(x, y, z);
+	if (level->getCubes(player, player->bb).empty()) return;
+	static const float lifts[] = { 0.001f, 0.01f, 0.05f, 0.125f, 0.25f, 0.5f, 0.75f, 1.0f };
+	for (unsigned int i = 0; i < sizeof(lifts) / sizeof(lifts[0]); ++i) {
+		player->setPos(x, y + lifts[i], z);
+		if (level->getCubes(player, player->bb).empty()) return;
+	}
+	player->setPos(x, y, z);
 }
 
 void Minecraft::setLevel(Level* level, const std::string& message /* ="" */, LocalPlayer* forceInsertPlayer /* = NULL */) {
@@ -763,12 +801,12 @@ void Minecraft::tickInput() {
 		if (e.action == MouseAction::ACTION_WHEEL) {
 			if (screen && screen->handleScroll(e.dy)) {
 				// consumed by the open screen (e.g. MapScreen zoom)
-			} else if (!screen && Keyboard::isKeyDown(Keyboard::KEY_X)) {
+			} else if (!screen && options.keyZoom.key && Keyboard::isKeyDown(options.keyZoom.key)) {
 				// Scroll while zoomed → adjust zoom level
 				gameRenderer->adjustZoom(e.dy);
 			} else {
 				Inventory* v = player->inventory;
-				int numSlots = gui.getNumSlots() - 1;
+				int numSlots = gui.getNumItemSlots();
 				int slot = (v->selected - e.dy + numSlots) % numSlots;
 				v->selectSlot(slot);
 			}
@@ -820,12 +858,15 @@ void Minecraft::tickInput() {
 			#endif
 
 			#if defined(WIN32) || defined(RPI) || defined(MACOS) || defined(LINUX)
+				{
+					// the hotbar keys (1-9 unless changed in Controls)
+					int slot = options.hotbarSlotForKey(key);
+					if (slot >= 0 && slot < gui.getNumItemSlots())
+						player->inventory->selectSlot(slot);
+				}
 				if (key >= '0' && key <= '9') {
 					int digit = key - '0';
 					int slot = digit - 1;
-
-					if (slot >= 0 && slot < gui.getNumSlots()-1)
-						player->inventory->selectSlot(slot);
 
 					#if defined(WIN32) && !defined(LINUX)
 						if (digit >= 1 && GetAsyncKeyState(VK_CONTROL) < 0) {
@@ -844,44 +885,44 @@ void Minecraft::tickInput() {
 				}
 			#endif
 			#if defined(RPI) || defined(MACOS) || defined(LINUX)
-				if (key == Keyboard::KEY_E) {
-					setScreen(new ArmorScreen());
+				if (key == options.keyBuild.key) {
+					setScreen(createInventoryScreen(this));
 				}
-				if (!screen && key == Keyboard::KEY_O || key == 250) {
+				if (!screen && key == options.keyReleaseMouse.key) {
 					releaseMouse();
 				}
 			#endif
 			#if defined(MACOS) || defined(LINUX)
-				if (key == Keyboard::KEY_F1) {
+				if (key == options.keyHideGui.key) {
 					options.hideGui = !options.hideGui;
 				}
-				if (key == Keyboard::KEY_F) {
+				if (key == options.keyFly.key) {
 					if (level && isCreativeMode() && !isOnlineClient()) {
 						options.isFlying = !options.isFlying;
 						player->noPhysics = options.isFlying;
 					}
 				}
-				if (key == Keyboard::KEY_T) {
+				if (key == options.keyPerspective.key) {
 					// T cycles: first-person → back → front → first-person
 					options.thirdPersonView = (options.thirdPersonView + 1) % 3;
 				}
-				if (key == Keyboard::KEY_F3) {
+				if (key == options.keyDebug.key) {
 					options.renderDebug = !options.renderDebug;
 				}
-				if (!screen && key == Keyboard::KEY_M && level) {
+				if (!screen && key == options.keyMap.key && level) {
 					setScreen(new MapScreen());
 					continue;
 				}
 			#endif
 			#if defined(WIN32) && !defined(LINUX)
-				if (key == Keyboard::KEY_F) {
+				if (key == options.keyFly.key) {
 					if (level && isCreativeMode() && !isOnlineClient()) {
 						options.isFlying = !options.isFlying;
 						player->noPhysics = options.isFlying;
 					}
 				}
 
-				if (key == Keyboard::KEY_T) {
+				if (key == options.keyPerspective.key) {
 					// T cycles: first-person → back → front → first-person
 					options.thirdPersonView = (options.thirdPersonView + 1) % 3;
 					/*
@@ -970,16 +1011,16 @@ void Minecraft::tickInput() {
 						_perfRenderer->debugFpsMeterKeyPress(key - '0');
 					}
 				}
-				if (key == Keyboard::KEY_E) {
-					setScreen(new ArmorScreen());
+				if (key == options.keyBuild.key) {
+					setScreen(createInventoryScreen(this));
 				}
-				if (key == 250) {  // Tab (mapped in transformKey_win32)
+				if (key == options.keyReleaseMouse.key) {  // (Tab is 250, see transformKey_win32)
 					releaseMouse();
 				}
 			#endif
 
 			#if defined(MACOS) || defined(RPI) || defined(LINUX) || defined(WIN32)
-				if (key == Keyboard::KEY_F2) {
+				if (key == options.keyScreenshot.key) {
 					const char* home = getenv("HOME");
 					#if defined(WIN32)
 					if (!home) home = getenv("USERPROFILE");
@@ -1070,7 +1111,7 @@ void Minecraft::tickInput() {
 	//Mouse::reset();
 
 	{
-		const bool wantsPlayerList = !screen && level && Keyboard::isKeyDown(Keyboard::KEY_R);
+		const bool wantsPlayerList = !screen && level && options.keyPlayerList.key && Keyboard::isKeyDown(options.keyPlayerList.key);
 		if (wantsPlayerList != _showPlayerList) {
 			_showPlayerList = wantsPlayerList;
 			if (_showPlayerList) {
@@ -1598,6 +1639,7 @@ void Minecraft::_levelGenerated()
 	}
 	// if we are client side, we trust the server to have given us a correct position
 	if (player && !level->isClientSide) {
+		settleLoadedPlayer(level, player);
 		player->resetPos(false);
 	}
 
@@ -1643,8 +1685,7 @@ void Minecraft::resetPlayer(Player* player) {
 	player->reset();
 	player->health = Player::MAX_HEALTH;   // Mob::_init() resets to 10; players need 20
 	player->invulnerableTime = 0;
-	player->foodData.setHunger(20);
-	player->foodData.setSaturation(20.0f);
+	player->foodData.reset();
 
 	Pos p;
 	if(player->hasRespawnPosition()) {

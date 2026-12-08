@@ -68,6 +68,7 @@ public:
 	virtual void handle(const RakNet::RakNetGUID& source, MovePlayerPacket* packet);
 	//virtual void handle(const RakNet::RakNetGUID& source, PlaceBlockPacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, RemoveBlockPacket* packet);
+	virtual void handle(const RakNet::RakNetGUID& source, PlayerExhaustionPacket* packet);
 	//virtual void handle(const RakNet::RakNetGUID& source, ExplodePacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, RequestChunkPacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, PlayerEquipmentPacket* packet);

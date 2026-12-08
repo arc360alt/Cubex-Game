@@ -62,6 +62,17 @@ public:
 	// the hotbar slot isn't linked to anything yet.
 	void giveItemToSelectedSlot(const ItemInstance& item);
 
+	// The PC (Java-style) inventory screen: give each hotbar slot a storage
+	// slot of its own, HOTBAR_STORAGE_START + i, and move the item it shows
+	// there (the main grid being the other 27). What the hotbar shows doesn't
+	// change (in creative, a slot showing a picker item gets a copy of it).
+	// Returns false if it can't be done.
+	static const int HOTBAR_STORAGE_START = MAX_SELECTION_SIZE + 27; // 36
+	bool pinHotbar();
+	// Point the hotbar back at its own storage slots (after clearSlot() etc.
+	// unlinked an emptied one).
+	void relinkPinnedHotbar();
+
 	void doDrop(ItemInstance* item, bool randomly);
 	bool stillValid(Player* player);
 	bool add(ItemInstance* item);

@@ -122,6 +122,12 @@ void ClientSideNetworkHandler::onConnect(const RakNet::RakNetGUID& hostGuid)
 void ClientSideNetworkHandler::onUnableToConnect()
 {
 	LOGI("onUnableToConnect\n");
+	// (RakNet gave up: nobody answered at that address.) Say so instead of
+	// leaving "Locating server" up forever.
+#ifndef STANDALONE_SERVER
+	if (!level)
+		minecraft->setScreen(new DisconnectionScreen("Could not connect: Can't reach the server"));
+#endif
 }
 
 void ClientSideNetworkHandler::onDisconnect(const RakNet::RakNetGUID& guid)
@@ -990,6 +996,7 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, Containe
 	if (packet->type == ContainerType::CONTAINER) {
 		ChestTileEntity* te = new ChestTileEntity();
 		te->clientSideOnly = true;
+		te->setClientSize(packet->size);   // (54 for a double chest)
 		minecraft->player->openContainer(te);
 		if (minecraft->player->containerMenu)
 			minecraft->player->containerMenu->containerId = packet->containerId;

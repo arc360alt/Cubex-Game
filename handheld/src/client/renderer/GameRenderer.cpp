@@ -416,7 +416,7 @@ void GameRenderer::tickFov() {
 	fov += (mc->player->getFieldOfViewModifier() - fov) * 0.5f;
 
 	// X key scope zoom: smoothly lerp FOV offset toward zoomBase (adjustable by scroll)
-	float zoomTarget = (!mc->screen && Keyboard::isKeyDown(Keyboard::KEY_X)) ? -zoomBase : 0.0f;
+	float zoomTarget = (!mc->screen && mc->options.keyZoom.key && Keyboard::isKeyDown(mc->options.keyZoom.key)) ? -zoomBase : 0.0f;
 	fovOffset += (zoomTarget - fovOffset) * 0.35f;
 }
 

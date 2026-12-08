@@ -6,8 +6,17 @@
 ContainerMenu::ContainerMenu( Container* container, int tileEntityId /* = -1 */ )
 :   super(ContainerType::CONTAINER),
 	container(container),
+	ownsContainer(false),
 	tileEntityId(tileEntityId)
 {
+	// (a chest's lid opens while someone has it open)
+	if (container) container->startOpen();
+}
+
+ContainerMenu::~ContainerMenu()
+{
+	if (container) container->stopOpen();
+	if (ownsContainer) delete container;
 }
 
 void ContainerMenu::setSlot( int slot, ItemInstance* item )

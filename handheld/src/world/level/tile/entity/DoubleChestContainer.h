@@ -39,6 +39,18 @@ public:
             chestB->setItem(i, items[HALF + i]);
     }
 
+    // Each change goes straight to the real chest too, so it's saved with it
+    // and seen by anyone else who opens either half
+    void setItem(int slot, ItemInstance* item) {
+        ChestTileEntity::setItem(slot, item);
+        if (slot >= 0 && slot < HALF) chestA->setItem(slot, item);
+        else if (slot >= HALF && slot < HALF * 2) chestB->setItem(slot - HALF, item);
+    }
+
+    // Both lids open
+    void startOpen() { chestA->startOpen(); chestB->startOpen(); }
+    void stopOpen()  { chestA->stopOpen();  chestB->stopOpen(); }
+
     int getContainerSize() const { return HALF * 2; }
     std::string getName() const { return "Large Chest"; }
     bool shouldSave() { return false; }

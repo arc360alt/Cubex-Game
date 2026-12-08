@@ -130,6 +130,15 @@ void RakNetInstance::pingForHosts(int basePort)
 		rakPeer->Ping("255.255.255.255", basePort + i, true);
 }
 
+void RakNetInstance::pingServer(const char* host, int port)
+{
+	if (!rakPeer->IsActive()) {
+		RakNet::SocketDescriptor socket(0, 0);
+		rakPeer->Startup(4, &socket, 1);
+	}
+	rakPeer->Ping(host, (unsigned short)port, false);
+}
+
 void RakNetInstance::stopPingForHosts()
 {
 	if (isPingingForServers)

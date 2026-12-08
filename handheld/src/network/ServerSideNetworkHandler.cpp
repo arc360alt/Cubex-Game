@@ -905,7 +905,20 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RemoveBl
 			oldTile->playerDestroy(level, player, x, y, z, data);
 
 		oldTile->destroy(level, x, y, z, data);
+		player->causeFoodExhaustion(0.005f);
 	}
+}
+
+void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, PlayerExhaustionPacket* packet)
+{
+	Player* player = getPlayer(source);
+	if (!player) return;
+	// about a second's worth of movement; sprint-jumping is ~1 a second, so
+	// anything past 4 is nonsense (and negative would be a free meal)
+	float amount = packet->amount;
+	if (!(amount > 0)) return;
+	if (amount > 4.0f) amount = 4.0f;
+	player->causeFoodExhaustion(amount);
 }
 
 void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RequestChunkPacket* packet)

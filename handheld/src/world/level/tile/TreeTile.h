@@ -50,9 +50,13 @@ public:
                 int t = level->getTile(x + xo, y + yo, z + zo);
                 if (t == Tile::leaves->id) {
                     int currentData = level->getData(x + xo, y + yo, z + zo);
+                    if ((currentData & LeafTile::PERSISTENT_LEAF_BIT) != 0) continue;
                     if ((currentData & LeafTile::UPDATE_LEAF_BIT) == 0) {
                         level->setDataNoUpdate(x + xo, y + yo, z + zo, currentData | LeafTile::UPDATE_LEAF_BIT);
                     }
+                    // check every leaf around soon, not just whenever a random
+                    // tick finds it (that left whole canopies hanging for minutes)
+                    level->addToTickNextTick(x + xo, y + yo, z + zo, t, 10 + level->random.nextInt(30));
                 }
             }
         }

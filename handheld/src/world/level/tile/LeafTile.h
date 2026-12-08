@@ -67,7 +67,7 @@ public:
         if ((currentData & PERSISTENT_LEAF_BIT) == 0) {
             if ((currentData & UPDATE_LEAF_BIT) == 0)
                 level->setDataNoUpdate(x, y, z, currentData | UPDATE_LEAF_BIT);
-            level->addToTickNextTick(x, y, z, id, 20 + level->random.nextInt(30));
+            level->addToTickNextTick(x, y, z, id, 5 + level->random.nextInt(15));
         }
     }
 
@@ -86,7 +86,7 @@ public:
                     if ((currentData & PERSISTENT_LEAF_BIT) == 0) {
                         if ((currentData & UPDATE_LEAF_BIT) == 0)
                             level->setDataNoUpdate(nx, ny, nz, currentData | UPDATE_LEAF_BIT);
-                        level->addToTickNextTick(nx, ny, nz, t, 20 + level->random.nextInt(30));
+                        level->addToTickNextTick(nx, ny, nz, t, 5 + level->random.nextInt(15));
                     }
                 }
             }
@@ -108,6 +108,8 @@ public:
             const int WO = W / 2;
             if (!checkBuffer) {
                 checkBuffer = new int[W * W * W];
+                // (the cells just outside the searched cube are read too: keep them "air")
+                for (int i = 0; i < W * W * W; ++i) checkBuffer[i] = -1;
             }
 
             if (level->hasChunksAt(x - r2, y - r2, z - r2, x + r2, y + r2, z + r2)) {
@@ -150,6 +152,8 @@ public:
                     }
                 }
             }
+
+            else return; // (not all loaded: the buffer would be another leaf's)
 
             int mid = checkBuffer[(WO) * WW + (WO) * W + (WO)];
             if (mid >= 0) {

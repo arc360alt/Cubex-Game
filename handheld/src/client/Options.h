@@ -6,6 +6,7 @@
 //#include "locale/Language.h"
 
 #include <string>
+#include <vector>
 #include <cstdio>
 #include "KeyMapping.h"
 #include "../platform/input/Keyboard.h"
@@ -145,6 +146,28 @@ public:
 	KeyMapping keyDestroy;
 	KeyMapping keyUse;
 
+	// The rest of the PC keys (see initDefaultValues)
+	KeyMapping keyZoom;
+	KeyMapping keyPerspective;
+	KeyMapping keyFly;
+	KeyMapping keyPlayerList;
+	KeyMapping keyMap;
+	KeyMapping keyHideGui;
+	KeyMapping keyScreenshot;
+	KeyMapping keyDebug;
+	KeyMapping keyReleaseMouse;
+	KeyMapping keyHotbar[9];
+
+	// Everything the Controls screen lets you change, in its order (each
+	// is saved in options.txt under its name)
+	struct KeyBinding { KeyMapping* mapping; const char* label; const char* category; };
+	std::vector<KeyBinding> keyBindings();
+	// The hotbar slot (0-8) a key selects, or -1
+	int hotbarSlotForKey(int key) const {
+		for (int i = 0; i < 9; ++i) if (key != 0 && keyHotbar[i].key == key) return i;
+		return -1;
+	}
+
 	KeyMapping keyMenuNext;
 	KeyMapping keyMenuPrevious;
 	KeyMapping keyMenuOk;
@@ -239,8 +262,8 @@ public:
 	void set(const Option* item, int value) {
 		if(item == &Option::DIFFICULTY) {
 			difficulty = value;
-			if (difficulty != DIFFICULY_LEVELS[0] && difficulty != DIFFICULY_LEVELS[1]) {
-				difficulty = DIFFICULY_LEVELS[1];
+			if (difficulty < DIFFICULY_LEVELS[0] || difficulty > DIFFICULY_LEVELS[3]) {
+				difficulty = DIFFICULY_LEVELS[2];   // (normal)
 			}
 		} else if (item == &Option::RENDER_DISTANCE) {
 			viewDistance = value & 7;
@@ -278,7 +301,7 @@ public:
         if (option == &Option::LIMIT_FRAMERATE) limitFramerate = !limitFramerate;
 		if (option == &Option::VSYNC) enableVsync = !enableVsync;
         if (option == &Option::DIFFICULTY) {
-			const int difficultyLevelsNum = 2;
+			const int difficultyLevelsNum = 4;
 			int difficultyIndex = 0;
 			for (int i = 0; i < difficultyLevelsNum; ++i) {
 				if (DIFFICULY_LEVELS[i] == difficulty) {

@@ -178,6 +178,12 @@ bool TileRenderer::tesselateInWorld( Tile* tt, int x, int y, int z )
 	int shape = tt->getRenderShape();
 	tt->updateShape(level, x, y, z);
 
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// PC: a chest in the world is the chest model (ChestRenderer), not a
+	// block; in the hand and the inventory it stays a block
+	if (tt == Tile::chest) return false;
+#endif
+
 	if (shape == Tile::SHAPE_BLOCK) {
 		return tesselateBlockInWorld(tt, x, y, z);
 	} else if (shape == Tile::SHAPE_WATER) {

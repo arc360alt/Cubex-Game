@@ -126,6 +126,11 @@ bool LevelChunk::setTileAndData(int x, int y, int z, int tile_, int data_) {
     if (!level->isClientSide && tile != 0) {
         Tile::tiles[tile]->onPlace(level, xOffs, y, zOffs);
     }
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+    // (online, a chest needs its tile entity here too: it's what draws it)
+    else if (level->isClientSide && Tile::chest && tile == Tile::chest->id)
+        level->getTileEntity(xOffs, y, zOffs);
+#endif
 
     this->unsaved = true;
 	this->updateMap[x | (z << 4)] |= (1 << (y >> UpdateMapBitShift));
@@ -193,6 +198,11 @@ bool LevelChunk::setTile(int x, int y, int z, int tile_) {
 
     if (tile_ != 0) {
         if (!level->isClientSide) Tile::tiles[tile_]->onPlace(level, xOffs, y, zOffs);
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+        // (online, a chest needs its tile entity here too: it's what draws it)
+        else if (Tile::chest && tile_ == Tile::chest->id)
+            level->getTileEntity(xOffs, y, zOffs);
+#endif
     }
 
     this->unsaved = true;

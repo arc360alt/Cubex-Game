@@ -104,6 +104,14 @@ public:
 
 	bool hurt(Entity* source, int dmg);
 	void hurtArmor(int dmg);
+
+	// Hunger (see SimpleFoodData). causeFoodExhaustion only counts where the
+	// world is simulated (single player or the server): a multiplayer client's
+	// own movement is reported to the server instead (LocalPlayer).
+	void causeFoodExhaustion(float amount);
+	void starve(int dmg);   // starvation damage: ignores armour, costs no exhaustion
+	bool isSprinting();
+	void setSprinting(bool sprinting);
 	void setArmor(int slot, const ItemInstance* item);
 	ItemInstance* getArmor(int slot);
 	int getArmorTypeHash();
@@ -215,6 +223,7 @@ protected:
 	
 	static const int NUM_ARMOR = 4;
 private:
+    bool _starving = false;   // (inside starve(): that damage costs no exhaustion)
     Pos respawnPosition;
 	bool playerHasRespawnPosition;
 	bool playerIsSleeping;

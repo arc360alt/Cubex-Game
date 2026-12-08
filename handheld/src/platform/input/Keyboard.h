@@ -84,6 +84,28 @@ public:
 	static const int KEY_DOWN = 40;
 	static const int KEY_DELETE = 46;
 
+	// (Windows' virtual key codes, so the Windows build already sends these)
+	static const int KEY_CAPSLOCK = 20;
+	static const int KEY_PAGEUP = 33;
+	static const int KEY_PAGEDOWN = 34;
+	static const int KEY_INSERT = 45;
+	static const int KEY_RSHIFT = 161;
+	static const int KEY_RCTRL = 163;
+	static const int KEY_LALT = 164;
+	static const int KEY_RALT = 165;
+	static const int KEY_SEMICOLON = 186;
+	static const int KEY_EQUALS = 187;
+	static const int KEY_COMMA = 188;
+	static const int KEY_MINUS = 189;
+	static const int KEY_PERIOD = 190;
+	static const int KEY_SLASH = 191;
+	static const int KEY_GRAVE = 192;
+	static const int KEY_LBRACKET = 219;
+	static const int KEY_BACKSLASH = 220;
+	static const int KEY_RBRACKET = 221;
+	static const int KEY_APOSTROPHE = 222;
+	static const int KEY_TAB = 250;   // (as transformKey sends it)
+
 	static bool isKeyDown(int keyCode) {
 		return _states[keyCode] == KeyboardAction::KEYDOWN;
 	}

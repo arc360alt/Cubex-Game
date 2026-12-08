@@ -65,8 +65,7 @@ void NetEventCallback::handle( Level* level, const RakNet::RakNetGUID& source, R
 		p->reset();
 		p->health = Player::MAX_HEALTH;    // reset() only gives mobs 10 HP; players need 20
 		p->invulnerableTime = 0;
-		p->foodData.setHunger(20);
-		p->foodData.setSaturation(20.0f);
+		p->foodData.reset();
 		p->resetPos(true);
 	}
 }

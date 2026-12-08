@@ -28,10 +28,21 @@ void ChestRenderer::render( TileEntity* entity, float x, float y, float z, float
 	if (chest->n != NULL || chest->w != NULL) return;
 
 	const bool isDouble = (chest->e != NULL || chest->s != NULL);
-	bindTexture("item/chest.png");
+	bindTexture(isDouble ? "item/largechest.png" : "item/chest.png");
 
+	// A double chest faces across its length: an east-west pair north or
+	// south, a north-south pair east or west. (A pair placed before that was
+	// enforced can face along itself: take the other half's, or a default.)
+	if (isDouble) {
+		const bool eastWest = chest->e != NULL;
+		ChestTileEntity* other = eastWest ? chest->e : chest->s;
+		const int otherData = (other && other->level) ? other->getData() : 0;
+		if (eastWest && data != 2 && data != 3) data = (otherData == 2 || otherData == 3) ? otherData : 3;
+		if (!eastWest && data != 4 && data != 5) data = (otherData == 4 || otherData == 5) ? otherData : 5;
+	}
+
+	// (the colour is the light at the chest, set by the dispatcher)
 	glPushMatrix2();
-	glColor4f2(1, 1, 1, 1);
 	glTranslatef2(x, y + 1, z + 1);
 	glScalef2(1, -1, -1);
 

@@ -57,11 +57,12 @@ public:
 	void addShapelessRecipe(const ItemInstance& result, const TypeList& types);
 
 	Recipe* getRecipeFor(const ItemInstance& result);
+	// What a crafting grid makes (null if nothing), as in Java's crafting table.
+    ItemInstance getItemFor(CraftingContainer* craftSlots);
 private:
     Recipes();
 	~Recipes();
 
-    ItemInstance getItemFor(CraftingContainer* craftSlots);
 	void addShapedRecipe(const ItemInstance& result, const RecipeGroup* resultGroup, const RowList& rows, const TypeList& types);
 private:
 	static Recipes* instance;

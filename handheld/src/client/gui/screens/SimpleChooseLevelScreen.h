@@ -14,6 +14,9 @@ public:
 
 	virtual ~SimpleChooseLevelScreen();
 
+	// "Re-Create" from the world list: start from an existing world's settings.
+	void prefill(const std::string& seedText, int gameType, int worldType);
+
 	void init();
 	void setupPositions();
 	void render(int xm, int ym, float a);
@@ -37,10 +40,12 @@ private:
 	int worldType;
 
 	std::string levelName;
+	std::string initialSeed;
 
 	void updateToggleLabels();
 	void createWorld();
 	void focusBox(TextBox* box);
+	void goBack();
 
 	void mouseClicked(int x, int y, int button) override;
 };

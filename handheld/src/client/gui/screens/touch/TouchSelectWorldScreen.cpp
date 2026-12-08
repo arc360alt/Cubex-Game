@@ -344,6 +344,24 @@ void SelectWorldScreen::setupPositions() {
 	bHeader.x   = bBack.width;
 	bHeader.width   = width - (bBack.width + bCreate.width);
 	bHeader.height   = bCreate.height;
+
+	// The world list was sized for the screen when it was made: follow the
+	// window when it changes size (and keep the selected world centred).
+	if (worldsList) {
+		const int keep = worldsList->selectedItem;
+		worldsList->width = width;
+		worldsList->height = height;
+		worldsList->_height = height;
+		worldsList->x0 = 0;
+		worldsList->x1 = (float)width;
+		worldsList->y0 = 24;
+		worldsList->y1 = (float)(height - 32);
+		if (keep >= 0) {
+			worldsList->mode = 0;
+			worldsList->xInertia = 0;
+			worldsList->xo = worldsList->xoo = (float)(keep * worldsList->itemWidth) + (float)(worldsList->itemWidth - width) * 0.5f;
+		}
+	}
 }
 
 void SelectWorldScreen::buttonClicked(Button* button)

@@ -716,7 +716,10 @@ ItemInstance Recipes::getItemFor( CraftingContainer* craftSlots )
 		}
 	}
 
-	if (count == 2 && first->id == second->id && first->count == 1 && second->count == 1 && Item::items[first->id]->canBeDepleted()) {
+	// (two of the same tool: a repair; only real tools, never blocks or stackables)
+	if (count == 2 && first->id == second->id && first->count == 1 && second->count == 1
+		&& first->id >= 256 && Item::items[first->id] && Item::items[first->id]->getMaxStackSize() == 1
+		&& Item::items[first->id]->canBeDepleted()) {
 		Item* item = Item::items[first->id];
 		int remaining1 = item->getMaxDamage() - first->getDamageValue();
 		int remaining2 = item->getMaxDamage() - second->getDamageValue();

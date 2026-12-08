@@ -427,9 +427,7 @@ int Player::getItemInHandIcon(ItemInstance* item, int layer) {
 }
 
 void Player::aiStep() {
-    if (level->difficulty == Difficulty::PEACEFUL && health < MAX_HEALTH) {
-        if (tickCount % (12 * SharedConstants::TicksPerSecond) == 0) heal(1);
-    }
+    // (peaceful healing is done by foodData.tick, with the rest of the healing)
     //inventory.tick();
     oBob = bob;
 	// moved the super::aiStep() part to the local player
@@ -582,12 +580,20 @@ void Player::readAdditionalSaveData(CompoundTag* entityTag) {
 	LOGI("[Player] readAdditionalSaveData called: this=%p, inventory ptr=%p", this, inventory);
 	super::readAdditionalSaveData(entityTag);
 
+	// Don't come back inside a block. The blocks to check are the ones your
+	// feet and head are in: y is eye height, so the feet are heightOffset
+	// lower (the small allowance is for a save that came back a hair below
+	// the floor), and floor(), not (int), or negative x/z look at the next
+	// column over. (This used to take y as the feet: in a two-high tunnel
+	// that made the ceiling look like your head was in it, and you'd be
+	// walked up through the rock to the surface.)
 	if (level) {
-		int px = (int)x, py = (int)y, pz = (int)z;
-		if (level->isSolidBlockingTile(px, py, pz) || level->isSolidBlockingTile(px, py + 1, pz)) {
-			for (int scanY = py + 1; scanY < LEVEL_HEIGHT - 1; scanY++) {
+		const int px = Mth::floor(x), pz = Mth::floor(z);
+		const int feet = Mth::floor(y - heightOffset + 0.01f);
+		if (level->isSolidBlockingTile(px, feet, pz) || level->isSolidBlockingTile(px, feet + 1, pz)) {
+			for (int scanY = feet + 1; scanY < LEVEL_HEIGHT - 1; scanY++) {
 				if (!level->isSolidBlockingTile(px, scanY, pz) && !level->isSolidBlockingTile(px, scanY + 1, pz)) {
-					setPos(x, (float)scanY, z);
+					setPos(x, (float)scanY + heightOffset, z);
 					break;
 				}
 			}
@@ -643,6 +649,10 @@ void Player::readAdditionalSaveData(CompoundTag* entityTag) {
 		foodData.setHunger(entityTag->getInt("foodLevel"));
 	if (entityTag->contains("foodSaturationLevel"))
 		foodData.setSaturation(entityTag->getFloat("foodSaturationLevel"));
+	if (entityTag->contains("foodExhaustionLevel"))
+		foodData.setExhaustion(entityTag->getFloat("foodExhaustionLevel"));
+	if (entityTag->contains("foodTickTimer"))
+		foodData.setTickTimer(entityTag->getInt("foodTickTimer"));
 
     // If you add new survival mode fields, be sure to load them here!
 }
@@ -674,6 +684,8 @@ void Player::addAdditonalSaveData(CompoundTag* entityTag) {
 	entityTag->putInt("SpawnZ", respawnPosition.z);
 	entityTag->putInt("foodLevel", foodData.getHunger());
 	entityTag->putFloat("foodSaturationLevel", foodData.getSaturation());
+	entityTag->putFloat("foodExhaustionLevel", foodData.getExhaustion());
+	entityTag->putInt("foodTickTimer", foodData.getTickTimer());
 
 	entityTag->putInt("SelectedSlot", inventory->selected);
 	LOGI("[Player] Saved inventory with %d items, selected slot %d", inventoryTag->size(), inventory->selected);
@@ -741,7 +753,33 @@ bool Player::hurt(Entity* source, int dmg) {
  //   //        attacker = ((Arrow) attacker).owner;
  //   //    }
  //   //}
-    return super::hurt(source, dmg);
+    bool wasHurt = super::hurt(source, dmg);
+    if (wasHurt && !_starving)
+        causeFoodExhaustion(0.1f);
+    return wasHurt;
+}
+
+void Player::causeFoodExhaustion(float amount) {
+	if (abilities.invulnerable || level->isClientSide) return;
+	foodData.addExhaustion(amount);
+}
+
+void Player::starve(int dmg) {
+	bool oldBypass = bypassArmor;
+	bypassArmor = true;
+	_starving = true;
+	hurt(NULL, dmg);
+	_starving = false;
+	bypassArmor = oldBypass;
+}
+
+bool Player::isSprinting() {
+	return getSharedFlag(SharedFlagsInformation::FLAG_SPRINTING);
+}
+
+void Player::setSprinting(bool sprinting) {
+	if (isSprinting() != sprinting)
+		setSharedFlag(SharedFlagsInformation::FLAG_SPRINTING, sprinting);
 }
 
 void Player::interact(Entity* entity) {
@@ -770,7 +808,8 @@ void Player::interact(Entity* entity) {
 void Player::attack(Entity* entity) {
 	int dmg = inventory->getAttackDamage(entity);
     if (dmg > 0) {
-        entity->hurt(this, dmg);
+        if (entity->hurt(this, dmg))
+            causeFoodExhaustion(0.1f);
         ItemInstance* item = inventory->getSelected();
         if (item != NULL && entity->isMob() && abilities.instabuild != true) {
             item->hurtEnemy((Mob*) entity);

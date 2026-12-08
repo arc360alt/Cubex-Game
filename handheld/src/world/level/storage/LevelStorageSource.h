@@ -17,6 +17,10 @@ struct LevelSummary
 	int lastPlayed;
 	int gameType;
 	unsigned int sizeOnDisk;
+	long seed;        // (for "Re-Create" in the world list)
+	int worldType;
+
+	LevelSummary() : lastPlayed(0), gameType(0), sizeOnDisk(0), seed(0), worldType(0) {}
 
 	bool operator<(const LevelSummary& rhs) const {
 		return lastPlayed > rhs.lastPlayed;

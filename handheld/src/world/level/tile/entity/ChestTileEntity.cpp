@@ -13,12 +13,21 @@ ChestTileEntity::ChestTileEntity()
 	hasCheckedNeighbors(false),
 	n(NULL), s(NULL), w(NULL), e(NULL)
 {
-	//rendererId = TR_CHEST_RENDERER;
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	rendererId = TR_CHEST_RENDERER;   // PC: drawn with the chest model (an opening lid)
+#endif
 }
 
 int ChestTileEntity::getContainerSize() const
 {
-	return ItemsSize;
+	return numTotalSlots;   // (27; a client's copy of a double chest: 54)
+}
+
+void ChestTileEntity::setClientSize(int size)
+{
+	if (size <= numTotalSlots) return;
+	numTotalSlots = size;
+	items.resize(size, NULL);
 }
 
 ItemInstance* ChestTileEntity::getItem( int slot )
@@ -221,12 +230,14 @@ void ChestTileEntity::triggerEvent( int b0, int b1 )
 
 void ChestTileEntity::startOpen()
 {
+	if (!level) return;   // (a client's copy of a chest that's open on the server)
 	openCount++;
 	level->tileEvent(x, y, z, ChestTile::EVENT_SET_OPEN_COUNT, openCount);
 }
 
 void ChestTileEntity::stopOpen()
 {
+	if (!level || openCount <= 0) return;
 	openCount--;
 	level->tileEvent(x, y, z, ChestTile::EVENT_SET_OPEN_COUNT, openCount);
 }

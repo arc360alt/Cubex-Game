@@ -20,11 +20,17 @@
 #include "../../network/packet/SendInventoryPacket.h"
 #include "../../network/packet/EntityEventPacket.h"
 #include "../../network/packet/PlayerActionPacket.h"
+#include "../../network/packet/PlayerExhaustionPacket.h"
 #ifndef STANDALONE_SERVER
 #include "../gui/Screen.h"
 #include "../gui/screens/FurnaceScreen.h"
 #include "../gui/screens/ChestScreen.h"
 #include "../gui/screens/crafting/WorkbenchScreen.h"
+#if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+#include "../gui/screens/JavaInventoryScreen.h"
+#include "../gui/screens/JavaFurnaceScreen.h"
+#include "../gui/screens/JavaChestScreen.h"
+#endif
 #include "../gui/screens/crafting/StonecutterScreen.h"
 #include "../gui/screens/InBedScreen.h"
 #include "../gui/screens/TextEditScreen.h"
@@ -54,8 +60,9 @@ LocalPlayer::LocalPlayer(Minecraft* minecraft, Level* level, User* user, int dim
 	_inventorySyncTicks(0),
 	autoJumpEnabled(minecraft ? minecraft->options.autoJump : true),
 	armorTypeHash(0),
-	isSprinting(false),
 	sprintTickCounter(0),
+	_pendingExhaustion(0),
+	_exhaustionSendTicks(0),
 	lastWPressed(false),
 	wPressTimer(0),
 	wReleaseTimer(0)
@@ -105,11 +112,9 @@ void LocalPlayer::tick() {
 
 	super::tick();
 
-	// In multiplayer the level is client-side, so Player::tick() skips foodData.tick().
-	// Run it here so the local player's hunger bar drains correctly.
-	if (level->isClientSide) {
-		foodData.tick(this);
-	}
+	// (hunger runs where the world is simulated: here in single player, on the
+	// server in multiplayer, which gets our movement's share from
+	// PlayerExhaustionPacket below and sends back the numbers)
 	if(!useItem.isNull()) {
 		ItemInstance* item = inventory->getSelected();
 		if(item != NULL && item->id == useItem.id) {
@@ -162,6 +167,16 @@ void LocalPlayer::tick() {
 		// our own inventory screen sends nothing at all. Without this, the
 		// server's saved copy silently drifts from what we actually have, and
 		// that stale copy is what gets restored on our next login.
+		// what our movement made us hungry, about once a second
+		if (++_exhaustionSendTicks >= SharedConstants::TicksPerSecond) {
+			_exhaustionSendTicks = 0;
+			if (_pendingExhaustion > 0) {
+				PlayerExhaustionPacket packet(_pendingExhaustion);
+				minecraft->raknetInstance->send(packet);
+				_pendingExhaustion = 0;
+			}
+		}
+
 		if (++_inventorySyncTicks >= 5 * SharedConstants::TicksPerSecond) {
 			_inventorySyncTicks = 0;
 			SendInventoryPacket packet(this, false);
@@ -235,12 +250,19 @@ void LocalPlayer::aiStep() {
 		input->ya *= k;
 	}
 
-	// Sprint hunger consumption: Hold Ctrl to sprint (speed multiplier applied in KeyboardInput)
-	// Only consume hunger if actually sprinting
-	if (input->sprinting && foodData.getHunger() > 0 && !isUsingItem()) {
+	// Sprinting (hold the sprint key), like Java Edition: only forwards, not
+	// while sneaking or using an item, not into a wall, and not when hungry
+	// (6 food or less) unless you can fly.
+	bool sprint = input->sprinting
+		&& input->ya > 0
+		&& !input->sneaking
+		&& !isUsingItem()
+		&& !horizontalCollision
+		&& (foodData.canSprint() || abilities.mayfly);
+	setSprinting(sprint);
+	if (sprint) {
 		walkingSpeed = DEFAULT_WALK_SPEED * 1.3f;
-	} else if (!input->sprinting || foodData.getHunger() <= 3) {
-		// Only reset speed when actually stopping sprint, not just when airborne
+	} else {
 		walkingSpeed = DEFAULT_WALK_SPEED;
 		sprintTickCounter = 0;
 	}
@@ -282,11 +304,24 @@ void LocalPlayer::move(float xa, float ya, float za) {
 			autoJumpTime--;
 			input->jumping = true;
 		}
-		float prevX = x, prevZ = z;
+		float prevX = x, prevY = y, prevZ = z;
 
         super::move(xa, ya, za);
 
 		float newX = x, newZ = z;
+
+		// Hunger from moving (Java Edition's numbers, per block moved):
+		// swimming 0.01, sprinting on the ground 0.1, walking/sneaking nothing.
+		{
+			const float dx = x - prevX, dy = y - prevY, dz = z - prevZ;
+			const float horizontal = Mth::sqrt(dx * dx + dz * dz);
+			if (isUnderLiquid(Material::water))
+				addMovementExhaustion(0.01f * Mth::sqrt(dx * dx + dy * dy + dz * dz));
+			else if (isInWater())
+				addMovementExhaustion(0.01f * horizontal);
+			else if (onGround && isSprinting())
+				addMovementExhaustion(0.1f * horizontal);
+		}
 
 		if (autoJumpTime <= 0 && autoJumpEnabled)
 		{
@@ -308,6 +343,19 @@ void LocalPlayer::move(float xa, float ya, float za) {
 			}
 		}
     }
+}
+
+void LocalPlayer::jumpFromGround() {
+	super::jumpFromGround();
+	addMovementExhaustion(isSprinting() ? 0.2f : 0.05f);
+}
+
+void LocalPlayer::addMovementExhaustion(float amount) {
+	if (abilities.invulnerable || abilities.instabuild) return;
+	if (level->isClientSide)
+		_pendingExhaustion += amount;   // (sent to the server, which owns our hunger)
+	else
+		causeFoodExhaustion(amount);
 }
 
 void LocalPlayer::updateAi() {
@@ -447,7 +495,7 @@ void LocalPlayer::_init() {
 	descendTriggerTime	= 0;
 	ascending	= false;
 	descending	= false;
-	isSprinting		= false;
+	setSprinting(false);
 	sprintTickCounter	= 0;
 
 	ItemInstance* item = inventory->getSelected();
@@ -457,8 +505,15 @@ void LocalPlayer::_init() {
 
 void LocalPlayer::startCrafting(int x, int y, int z, int tableSize) {
 #ifndef STANDALONE_SERVER
-	if (!minecraft->isCreativeMode())
+	if (!minecraft->isCreativeMode()) {
+	#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		// PC: Java's crafting table (a 3x3 grid to fill in)
+		if (tableSize == Recipe::SIZE_3X3) { minecraft->setScreen(new JavaCraftingScreen()); return; }
+		minecraft->setScreen(new JavaInventoryScreen());
+		return;
+	#endif
 		minecraft->setScreen( new WorkbenchScreen(tableSize) );
+	}
 #endif
 }
 
@@ -471,15 +526,25 @@ void LocalPlayer::startStonecutting(int x, int y, int z) {
 
 void LocalPlayer::openFurnace( FurnaceTileEntity* e ) {
 #ifndef STANDALONE_SERVER
-	if (!minecraft->isCreativeMode())
+	if (!minecraft->isCreativeMode()) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		minecraft->setScreen( new JavaFurnaceScreen(e) );   // PC: Java's furnace
+#else
 		minecraft->setScreen( new FurnaceScreen(this, e) );
+#endif
+	}
 #endif
 }
 
 void LocalPlayer::openContainer( ChestTileEntity* container ) {
 #ifndef STANDALONE_SERVER
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// PC: Java's chest (in creative too, as on Java)
+	minecraft->setScreen( new JavaChestScreen(container) );
+#else
 	if (!minecraft->isCreativeMode())
 		minecraft->setScreen( new ChestScreen(this, container) );
+#endif
 #endif
 }
 
@@ -520,8 +585,13 @@ void LocalPlayer::displayClientMessage( const std::string& messageId ) {
 int LocalPlayer::startSleepInBed( int x, int y, int z ) {
 	int startSleepInBedReturnValue = super::startSleepInBed(x, y, z);
 #ifndef STANDALONE_SERVER
-	if(startSleepInBedReturnValue == BedSleepingResult::OK)
+	if(startSleepInBedReturnValue == BedSleepingResult::OK) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		minecraft->setScreen(new JavaInBedScreen());   // PC: Java's in-bed chat
+#else
 		minecraft->setScreen(new InBedScreen());
+#endif
+	}
 #endif
 	return startSleepInBedReturnValue;
 }

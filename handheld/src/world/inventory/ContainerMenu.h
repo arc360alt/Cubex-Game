@@ -15,7 +15,7 @@ class ContainerMenu: public BaseContainerMenu
 public:
     ContainerMenu(Container* container, int tileEntityId = -1);
 
-    virtual ~ContainerMenu() {}
+    virtual ~ContainerMenu();
 
     virtual void setSlot(int slot, ItemInstance* item);
 	virtual std::vector<ItemInstance> getItems();
@@ -23,6 +23,9 @@ public:
 	virtual bool tileEntityDestroyedIsInvalid( int tileEntityId );
 
 	Container* container;
+	// the menu deletes the container when it goes (the server's copy of a
+	// double chest, which only lives while someone has it open)
+	bool ownsContainer;
 protected:
 	int tileEntityId;
 };

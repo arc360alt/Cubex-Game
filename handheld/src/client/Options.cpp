@@ -78,6 +78,21 @@ void Options::initDefaultValues() {
 	keyUse   = KeyMapping("key.use", Keyboard::KEY_U);
 #endif
 
+	keyZoom         = KeyMapping("key.zoom",         Keyboard::KEY_X);
+	keyPerspective  = KeyMapping("key.perspective",  Keyboard::KEY_T);
+	keyFly          = KeyMapping("key.fly",          Keyboard::KEY_F);
+	keyPlayerList   = KeyMapping("key.playerlist",   Keyboard::KEY_R);
+	keyMap          = KeyMapping("key.map",          Keyboard::KEY_M);
+	keyHideGui      = KeyMapping("key.hidegui",      Keyboard::KEY_F1);
+	keyScreenshot   = KeyMapping("key.screenshot",   Keyboard::KEY_F2);
+	keyDebug        = KeyMapping("key.debug",        Keyboard::KEY_F3);
+	keyReleaseMouse = KeyMapping("key.releasemouse", 250);   // Tab
+	for (int i = 0; i < 9; ++i) {
+		char name[32];
+		sprintf(name, "key.hotbar.%d", i + 1);
+		keyHotbar[i] = KeyMapping(name, '1' + i);
+	}
+
 	//const int Unused = 99999;
 	keyMenuNext     = KeyMapping("key.menu.next",     40);
 	keyMenuPrevious = KeyMapping("key.menu.previous", 38);
@@ -139,6 +154,8 @@ void Options::initDefaultValues() {
 #endif
 
 #if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	keyDestroy.key = keyDestroy.defaultKey = 0;   // (the mouse does these on PC)
+	keyUse.key = keyUse.defaultKey = 0;
 	fancyGraphics = true;
 	useMouseForDigging = true;
 	autoJump = false;
@@ -193,7 +210,9 @@ const float Options::FOV_MIN_VALUE = 30.0f;
 const float Options::FOV_MAX_VALUE = 110.0f;
 const int Options::DIFFICULY_LEVELS[] = {
 	0,
-	2
+	1,
+	2,
+	3
 };
 
 /*private*/
@@ -361,7 +380,7 @@ void Options::update()
 		if (key == OptionStrings::Game_DifficultyLevel) {
 			readInt(value, difficulty);
 			// Only support peaceful and normal right now
-			if (difficulty != Difficulty::PEACEFUL && difficulty != Difficulty::NORMAL)
+			if (difficulty < Difficulty::PEACEFUL || difficulty > Difficulty::HARD)
 				difficulty = Difficulty::NORMAL;
 		}
 		if (key == OptionStrings::Game_ThirdPerson) {
@@ -369,6 +388,12 @@ void Options::update()
 		}
 		if (key == OptionStrings::Game_HideGui) {
 			readBool(value, hideGui);
+		}
+		// Key bindings
+		if (key.compare(0, 4, "key.") == 0) {
+			std::vector<KeyBinding> binds = keyBindings();
+			for (size_t b = 0; b < binds.size(); ++b)
+				if (key == binds[b].mapping->name) readInt(value, binds[b].mapping->key);
 		}
 	}
     
@@ -381,6 +406,47 @@ void Options::update()
     
     //LOGI("Lefty is: %d\n", isLeftHanded);
     Minecraft::useAmbientOcclusion = ambientOcclusion;
+}
+
+std::vector<Options::KeyBinding> Options::keyBindings()
+{
+	struct { KeyMapping* m; const char* label; const char* cat; } list[] = {
+		{ &keyUp,           "Walk Forwards",      "Movement" },
+		{ &keyLeft,         "Strafe Left",        "Movement" },
+		{ &keyDown,         "Walk Backwards",     "Movement" },
+		{ &keyRight,        "Strafe Right",       "Movement" },
+		{ &keyJump,         "Jump",               "Movement" },
+		{ &keySneak,        "Sneak",              "Movement" },
+		{ &keySprint,       "Sprint",             "Movement" },
+		{ &keyFly,          "Toggle Flying",      "Movement" },
+		{ &keyBuild,        "Open Inventory",     "Inventory" },
+		{ &keyCraft,        "Open Crafting",      "Inventory" },
+		{ &keyDrop,         "Drop Selected Item", "Inventory" },
+		{ &keyHotbar[0],    "Hotbar Slot 1",      "Inventory" },
+		{ &keyHotbar[1],    "Hotbar Slot 2",      "Inventory" },
+		{ &keyHotbar[2],    "Hotbar Slot 3",      "Inventory" },
+		{ &keyHotbar[3],    "Hotbar Slot 4",      "Inventory" },
+		{ &keyHotbar[4],    "Hotbar Slot 5",      "Inventory" },
+		{ &keyHotbar[5],    "Hotbar Slot 6",      "Inventory" },
+		{ &keyHotbar[6],    "Hotbar Slot 7",      "Inventory" },
+		{ &keyHotbar[7],    "Hotbar Slot 8",      "Inventory" },
+		{ &keyHotbar[8],    "Hotbar Slot 9",      "Inventory" },
+		{ &keyChat,         "Open Chat",          "Multiplayer" },
+		{ &keyPlayerList,   "List Players",       "Multiplayer" },
+		{ &keyZoom,         "Zoom",               "Miscellaneous" },
+		{ &keyPerspective,  "Toggle Perspective", "Miscellaneous" },
+		{ &keyMap,          "Open Map",           "Miscellaneous" },
+		{ &keyHideGui,      "Hide HUD",           "Miscellaneous" },
+		{ &keyScreenshot,   "Take Screenshot",    "Miscellaneous" },
+		{ &keyDebug,        "Debug Screen",       "Miscellaneous" },
+		{ &keyReleaseMouse, "Release Mouse",      "Miscellaneous" },
+	};
+	std::vector<KeyBinding> out;
+	for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); ++i) {
+		KeyBinding b = { list[i].m, list[i].label, list[i].cat };
+		out.push_back(b);
+	}
+	return out;
 }
 
 void Options::syncAmbientOcclusion()
@@ -465,6 +531,13 @@ void Options::save()
 	addOptionToSaveOutput(stringVec, OptionStrings::Graphics_VSync, enableVsync);
 	addOptionToSaveOutput(stringVec, OptionStrings::Graphics_MaxFps, maxFps);
 	addOptionToSaveOutput(stringVec, OptionStrings::Graphics_FOV, fieldOfView);
+
+	// Key bindings
+	{
+		std::vector<KeyBinding> binds = keyBindings();
+		for (size_t b = 0; b < binds.size(); ++b)
+			addOptionToSaveOutput(stringVec, binds[b].mapping->name, binds[b].mapping->key);
+	}
 // 
 // 	static const Option MUSIC;
 // 	static const Option SOUND;

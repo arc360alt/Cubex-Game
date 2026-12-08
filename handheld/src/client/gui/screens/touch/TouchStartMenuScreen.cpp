@@ -5,6 +5,7 @@
 #include <cmath>
 #include "../ProgressScreen.h"
 #include "../OptionsScreen.h"
+#include "../JavaOptionsScreen.h"
 #include "../PauseScreen.h"
 #include "../InvalidLicenseScreen.h"
 //#include "BuyGameScreen.h"
@@ -224,7 +225,7 @@ void StartMenuScreen::buttonClicked(::Button* button) {
 	}
 	if (button->id == bOptions.id)
 	{
-		minecraft->setScreen(new OptionsScreen());
+		minecraft->setScreen(createOptionsScreen());
 	}
 	if (button->id == bBuy.id)
 	{

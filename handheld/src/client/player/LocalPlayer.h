@@ -27,6 +27,8 @@ public:
     void move(float xa, float ya, float za);
 
     void aiStep();
+	void jumpFromGround();
+	void addMovementExhaustion(float amount);
     void updateAi();
 
 	void setKey(int eventKey, bool eventKeyState);
@@ -102,8 +104,9 @@ private:
 	int _inventorySyncTicks;
 
 	int armorTypeHash;
-	bool isSprinting;
     int sprintTickCounter;
+	float _pendingExhaustion;    // movement hunger not yet sent to the server
+	int _exhaustionSendTicks;
 
 	// Double-tap W tracking
 	bool lastWPressed;

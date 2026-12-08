@@ -1,6 +1,7 @@
 #include "PauseScreen.h"
 #include "StartMenuScreen.h"
 #include "OptionsScreen.h"
+#include "JavaOptionsScreen.h"
 #include "../components/ImageButton.h"
 #include "../../Minecraft.h"
 #include "../../../util/Mth.h"
@@ -161,7 +162,7 @@ void PauseScreen::buttonClicked(Button* button) {
 	}
 	if (button->id == bOptions->id) {
 		// the options screen comes back here when it's closed
-		minecraft->setScreen(new OptionsScreen());
+		minecraft->setScreen(createOptionsScreen());
 		return;
 	}
     if (button->id == bQuit->id) {

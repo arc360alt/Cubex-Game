@@ -510,6 +510,84 @@ void Inventory::giveItemToSelectedSlot(const ItemInstance& item) {
 	replaceSlot(backing, &copy);
 }
 
+static bool hasItem(const ItemInstance* item) {
+	return item && !item->isNull() && item->count > 0;
+}
+
+bool Inventory::pinHotbar()
+{
+	const int first = MAX_SELECTION_SIZE, pin0 = HOTBAR_STORAGE_START;
+	const int end = pin0 + MAX_SELECTION_SIZE;
+	if (numTotalSlots < end || (int)items.size() < end)
+		return false;
+
+	// Creative: a hotbar slot may show one of the picker's items (45 and up);
+	// it gets a copy of its own (put in below, once its slot is free).
+	ItemInstance fromPicker[MAX_SELECTION_SIZE];
+	if (_isCreative) {
+		for (int i = 0; i < MAX_SELECTION_SIZE; ++i) {
+			const int from = linkedSlots[i].inventorySlot;
+			if (from >= CREATIVE_ITEMS_START && from < (int)items.size() && hasItem(items[from]))
+				fromPicker[i] = *items[from];
+		}
+	}
+
+	// Only ever swap pointers (never delete), so nothing holding on to an
+	// ItemInstance* is left dangling.
+	bool claimed[64] = { false };
+	bool showsItem[MAX_SELECTION_SIZE] = { false };
+	for (int i = 0; i < MAX_SELECTION_SIZE; ++i) {
+		const int target = pin0 + i;
+		const int from = linkedSlots[i].inventorySlot;
+		if (from < first || from >= end || claimed[from] || !hasItem(items[from])) {
+			linkedSlots[i].inventorySlot = target;
+			continue;
+		}
+		if (from != target) {
+			ItemInstance* tmp = items[target];
+			items[target] = items[from];
+			items[from] = tmp;
+			// later hotbar slots looking at either of the two follow the swap
+			for (int j = i + 1; j < MAX_SELECTION_SIZE; ++j) {
+				if (linkedSlots[j].inventorySlot == target) linkedSlots[j].inventorySlot = from;
+				else if (linkedSlots[j].inventorySlot == from) linkedSlots[j].inventorySlot = target;
+			}
+		}
+		claimed[target] = true;
+		showsItem[i] = true;
+		linkedSlots[i].inventorySlot = target;
+	}
+
+	// An empty hotbar slot's storage may still hold some other item: move it
+	// into the main grid, so the hotbar keeps looking the way it did.
+	for (int i = 0; i < MAX_SELECTION_SIZE; ++i) {
+		const int s = pin0 + i;
+		if (showsItem[i] || !hasItem(items[s])) continue;
+		for (int m = first; m < pin0; ++m) {
+			if (!hasItem(items[m])) {
+				ItemInstance* tmp = items[m];
+				items[m] = items[s];
+				items[s] = tmp;
+				break;
+			}
+		}
+	}
+
+	for (int i = 0; i < MAX_SELECTION_SIZE; ++i) {
+		if (!hasItem(&fromPicker[i]) || hasItem(items[pin0 + i])) continue;
+		replaceSlot(pin0 + i, &fromPicker[i]);
+	}
+	return true;
+}
+
+void Inventory::relinkPinnedHotbar()
+{
+	if (numTotalSlots < HOTBAR_STORAGE_START + MAX_SELECTION_SIZE)
+		return;
+	for (int i = 0; i < MAX_SELECTION_SIZE; ++i)
+		linkedSlots[i].inventorySlot = HOTBAR_STORAGE_START + i;
+}
+
 void Inventory::doDrop( ItemInstance* item, bool randomly )
 {
 	player->drop(item, randomly);

@@ -8,13 +8,15 @@ class KeyMapping
 {
 public:
     std::string name;
-    int key;
-    
-	KeyMapping() {}
+    int key;            // 0: not bound
+    int defaultKey;
+
+	KeyMapping() : key(0), defaultKey(0) {}
 
     KeyMapping(const std::string& name_, int key_)
 	:	name(name_),
-		key(key_)
+		key(key_),
+		defaultKey(key_)
     {}
 };
 

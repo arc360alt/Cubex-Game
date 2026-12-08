@@ -59,6 +59,8 @@ void ExternalFileLevelStorageSource::addLevelSummaryIfExists(LevelSummaryList& d
 		summary.lastPlayed = levelData.getLastPlayed();
 		summary.sizeOnDisk = (unsigned int)levelData.getSizeOnDisk();
 		summary.gameType = levelData.getGameType();
+		summary.seed = levelData.getSeed();
+		summary.worldType = levelData.getWorldType();
 
 		dest.push_back(summary);
 	}

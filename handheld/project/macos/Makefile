@@ -119,6 +119,15 @@ GAME_SOURCES := \
 	$(SRCDIR)/client/gui/screens/DeathScreen.cpp \
 	$(SRCDIR)/client/gui/screens/ChooseLevelScreen.cpp \
 	$(SRCDIR)/client/gui/screens/SimpleChooseLevelScreen.cpp \
+	$(SRCDIR)/client/gui/screens/WorldSelectScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaTitleScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaOptionsScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaMultiplayerScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaInventoryScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaPauseScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaFurnaceScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaChestScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaCreativeScreen.cpp \
 	$(SRCDIR)/client/gui/screens/FurnaceScreen.cpp \
 	$(SRCDIR)/client/gui/screens/InBedScreen.cpp \
 	$(SRCDIR)/client/gui/screens/IngameBlockSelectionScreen.cpp \

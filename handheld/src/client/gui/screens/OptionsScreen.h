@@ -25,6 +25,14 @@ public:
 	void keyPressed(int key);
 	void close();
 
+	// Open on one tab (the Java-style options on PC use this for the account
+	// tab), and go back to those options when closed.
+	static const int CATEGORY_ACCOUNT = 4;
+	void openOnCategory(int category, bool returnToJavaOptions) {
+		selectedCategory = category;
+		_returnToJavaOptions = returnToJavaOptions;
+	}
+
 	virtual void mouseClicked( int x, int y, int buttonNum );
 	virtual void mouseReleased( int x, int y, int buttonNum );
 	virtual void keyboardNewChar(char inputChar);
@@ -47,6 +55,7 @@ private:
 	TextBox* txtNewUsername;
 	std::string _accountStatus;
 	int selectedCategory;
+	bool _returnToJavaOptions;
 
 	// Cape picker (account tab, under Logout)
 	std::vector<std::string> _capeChoices;       // admin-provided cape names from the backend

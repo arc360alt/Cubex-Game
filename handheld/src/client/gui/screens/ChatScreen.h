@@ -26,8 +26,9 @@ public:
 
 	void buttonClicked(Button* button) {};
 
-private:
-	void sendMessage();
+protected:
+	// close: back to the game afterwards (the in-bed chat stays open)
+	void sendMessage(bool close = true);
 
 	TextBox* textBox;
 	int caretTick;

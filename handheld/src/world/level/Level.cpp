@@ -380,9 +380,10 @@ void Level::scanChunkForDirtGrowth(int cx, int cz) {
 				if (lc->getTile(x, y, z) != Tile::dirt->id) continue;
 
 				int wx = xo + x, wz = zo + z;
-				if (getData(wx, y, wz) == 0 && DirtTile::hasGrassNeighbor(this, wx, y, wz)) {
-					addToTickNextTick(wx, y, wz, Tile::dirt->id, DirtTile::GROW_STEP_DELAY);
-				}
+				// (a timer that was running when the world was saved is gone:
+				// start again)
+				if (getData(wx, y, wz) != 0) setDataNoUpdate(wx, y, wz, 0);
+				DirtTile::startGrowing(this, wx, y, wz);
 			}
 		}
 	}

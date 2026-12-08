@@ -44,6 +44,9 @@ public:
 
 	virtual void pingForHosts(int port) {}
 	virtual void stopPingForHosts() {}
+	// Ask one server (by address or host name) how it is: it answers like a
+	// LAN game does, and shows up in getServerList() with its latency.
+	virtual void pingServer(const char* host, int port) {}
 	virtual const ServerList& getServerList() { static ServerList l; return l; }
 	virtual void clearServerList() {}
     
@@ -82,6 +85,7 @@ public:
 
 	void pingForHosts(int basePort);
 	void stopPingForHosts();
+	void pingServer(const char* host, int port);
 	const ServerList& getServerList();
 	void clearServerList();
 

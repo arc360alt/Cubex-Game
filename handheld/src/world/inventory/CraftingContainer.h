@@ -26,7 +26,8 @@ public:
 	}
 
     ItemInstance* getItem(int slot) {
-        if (slot >= getContainerSize()) {
+        // (empty cells are NULL: that's what the recipes' matches() expect)
+        if (slot < 0 || slot >= getContainerSize() || items[slot].isNull() || items[slot].count <= 0) {
             return NULL;
         }
         return &items[slot];
@@ -44,6 +45,9 @@ public:
     void setItem(int slot, const ItemInstance& item) {
         items[slot] = item;
         //menu->slotsChanged(this);
+    }
+    void setItem(int slot, ItemInstance* item) {
+        if (slot >= 0 && slot < size) items[slot] = item ? *item : ItemInstance();
     }
 
     ItemInstance removeItem(int slot, int count) {

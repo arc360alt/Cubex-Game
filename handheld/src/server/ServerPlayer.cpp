@@ -111,7 +111,10 @@ void ServerPlayer::openContainer( ChestTileEntity* container) {
 	nextContainerCounter();
 	ContainerOpenPacket packet(_containerCounter, ContainerType::CONTAINER, container->getName(), container->getContainerSize());
 	_mc->raknetInstance->send(owner, packet);
-	setContainerMenu(new ContainerMenu(container, container->runningId));
+	ContainerMenu* menu = new ContainerMenu(container, container->runningId);
+	// (a double chest's container was made just for this: it goes with the menu)
+	menu->ownsContainer = container->clientSideOnly;
+	setContainerMenu(menu);
 }
 
 void ServerPlayer::openFurnace( FurnaceTileEntity* furnace ) {

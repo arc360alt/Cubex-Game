@@ -64,16 +64,26 @@ void ChestTile::setPlacedBy( Level* level, int x, int y, int z, Mob* by )
 	if (n != id && s != id && w != id && e != id) {
 		level->setData(x, y, z, facing);
 	} else {
-		if ((n == id || s == id) && (facing == Facing::WEST || facing == Facing::EAST)) {
-			if (n == id) level->setData(x, y, z - 1, facing);
-			else level->setData(x, y, z + 1, facing);
-			level->setData(x, y, z, facing);
+		// A double chest faces across its length, both halves the same way:
+		// the way the player faces if that fits, else the way the chest that
+		// was there faces, else towards the player.
+		const bool northSouth = (n == id || s == id);
+		const int ox = northSouth ? x : (w == id ? x - 1 : x + 1);
+		const int oz = northSouth ? (n == id ? z - 1 : z + 1) : z;
+		const int other = level->getData(ox, y, oz);
+		bool fits = northSouth ? (facing == Facing::WEST || facing == Facing::EAST)
+		                       : (facing == Facing::NORTH || facing == Facing::SOUTH);
+		if (!fits) {
+			if (northSouth ? (other == Facing::WEST || other == Facing::EAST)
+			               : (other == Facing::NORTH || other == Facing::SOUTH))
+				facing = other;
+			else if (northSouth)
+				facing = (by->x < x + 0.5f) ? Facing::WEST : Facing::EAST;
+			else
+				facing = (by->z < z + 0.5f) ? Facing::NORTH : Facing::SOUTH;
 		}
-		if ((w == id || e == id) && (facing == Facing::NORTH || facing == Facing::SOUTH)) {
-			if (w == id) level->setData(x - 1, y, z, facing);
-			else level->setData(x + 1, y, z, facing);
-			level->setData(x, y, z, facing);
-		}
+		level->setData(ox, y, oz, facing);
+		level->setData(x, y, z, facing);
 	}
 }
 

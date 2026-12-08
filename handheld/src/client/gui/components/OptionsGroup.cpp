@@ -74,7 +74,9 @@ void OptionsGroup::createStepSlider( const Options::Option* option, Minecraft* m
 	std::vector<int> steps;
 	if (option == &Options::Option::DIFFICULTY) {
 		steps.push_back(0);
+		steps.push_back(1);
 		steps.push_back(2);
+		steps.push_back(3);
 	} else if (option == &Options::Option::RENDER_DISTANCE) {
 		steps.push_back(0); // Far
 		steps.push_back(1); // Normal

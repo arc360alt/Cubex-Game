@@ -21,6 +21,7 @@ public:
 	ChestTileEntity();
 
     int getContainerSize() const;
+	void setClientSize(int size);   // a client-side copy of a double chest
 	int getMaxStackSize() const;
 	std::string getName() const;
 
