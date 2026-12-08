@@ -30,6 +30,8 @@ protected:
 	int line;
 private:
 	ImageButton btnClose;
+	Button* bDone;   // PC: Java's Done under the sign (instead of btnClose)
+	void renderJava(int xm, int ym, float a);
 };
 
 #endif /*NET_MINECRAFT_CLIENT_GUI_SCREENS__TextEditScreen_H__*/

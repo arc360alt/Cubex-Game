@@ -1,6 +1,3 @@
-- Make inventory navigation better on PC, and make alot of the UI better on PC too
-- Switching from creative to survival does not remove extra inventory slots
-- Fix hunger system being completly broken
 - Make passive mobs spawn more frequently to fix hunger problems < Increase more
 - Upgrade the lighting and visuals to make the game look better
 - No blaze sounds: the game doesn't have any, so blazes reuse the bow, hurt and explode sounds.

@@ -14,6 +14,7 @@
 // flies towards (sin(yRot), -cos(yRot)). The renderer keeps a short history
 // of its heading and height (getLatencyPos) to bend the neck and tail.
 
+#include "../../Difficulty.h"
 #include "../Mob.h"
 #include "../EntityTypes.h"
 #include "../player/Player.h"
@@ -339,7 +340,11 @@ private:
 				float hx = x + Mth::sin(yRot * Mth::DEGRAD) * 6, hz = z - Mth::cos(yRot * Mth::DEGRAD) * 6;
 				if ((p->x - hx) * (p->x - hx) + (p->z - hz) * (p->z - hz) > 9) continue;
 			}
-			if (p->hurt(this, phase == CHARGE ? 8 : 4)) {
+			// Peaceful (as on Java today): the dragon's still there to beat,
+			// but it only shoves you - no damage
+			const bool peaceful = level->difficulty == Difficulty::PEACEFUL;
+			if (peaceful ? (p->invulnerableTime <= 10) : p->hurt(this, phase == CHARGE ? 8 : 4)) {
+				if (peaceful) p->invulnerableTime = 20;   // (one shove at a time, like a hit)
 				float ddx = p->x - x, ddz = p->z - z;
 				float d = Mth::sqrt(ddx * ddx + ddz * ddz);
 				if (d < 0.1f) d = 0.1f;
