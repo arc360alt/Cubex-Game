@@ -1,6 +1,6 @@
 # Cubex Game
 
-A leaked source code of **Minecraft Pocket Edition v0.6.1**. Ported to macOS and Linux, with Android modernizations and infinite world support and a rediculous amount of extra features and modernisations.
+A Voxel sandbox game that resembels Minecraft.
 
 **NOT FOR COMMERCIAL PURPOSES.**
 

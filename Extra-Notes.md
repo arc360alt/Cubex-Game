@@ -37,7 +37,7 @@ Standard Minecraft PE touchscreen controls: virtual d-pad for movement, swipe to
 
 ## Infinite world fixes
 
-`WorldType::Infinite`, `RandomLevelSource`, and all the selection UI existed in the original leaked source. The world type was always selectable at world creation — it just had several bugs that made it crash or behave incorrectly. These are bugfixes, not new features. All apply to every platform.
+`WorldType::Infinite`, `RandomLevelSource`, The world type was always selectable at world creation — it just had several bugs that made it crash or behave incorrectly. These are bugfixes, not new features. All apply to every platform.
 
 - **Missing faces at the old world border** — `Tile::shouldRenderFace` had hardcoded guards that suppressed faces at x/z = −1 and 256. Removed; finite worlds still suppress those faces correctly via `isSolidRender()` on `EmptyLevelChunk`.
 - **Cannot interact with blocks beyond x/z = 255** — `Level::clip()` raycasting had a bounds guard clamped to `LEVEL_WIDTH`. Now bypassed for infinite worlds.
