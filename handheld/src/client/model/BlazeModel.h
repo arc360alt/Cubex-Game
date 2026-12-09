@@ -24,7 +24,7 @@ public:
 		for (int i = 0; i < RODS; ++i) {
 			rods[i] = ModelPart(0, 16);
 			rods[i].setModel(this);
-			rods[i].addBox(0, 0, 0, 2, 8, 2, 0);
+			rods[i].addBox(0.0f, 0.0f, 0.0f, 2, 8, 2, 0.0f);
 		}
 	}
 
