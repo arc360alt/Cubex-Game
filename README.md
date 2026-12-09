@@ -1,6 +1,6 @@
 # Cubex Game
 
-A Voxel sandbox game that resembels Minecraft.
+A Voxel sandbox game that resembels Minecraft that can run on anything with a basic GPU and like 500mb of ram.
 
 **NOT FOR COMMERCIAL PURPOSES.**
 
@@ -36,4 +36,4 @@ If the issue your having is on that list, dont report it, ill eventualy get to f
 
 # Credits:
 - C418: Backround soundtrakcs (Note to self: Replace with diffrent soundtracks as i dont want to be copyright struck by using these in the production builds)
-- Mojang: Textures, Sounds, and the original code of the game.
+- Mojang: Textures, Sounds, and the insperation for this game.
