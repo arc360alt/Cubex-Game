@@ -1438,32 +1438,8 @@ void Minecraft::setSize(int w, int h) {
 	width  = w;
 	height = h;
 
-	if (width >= 1000) {
-        #ifdef __APPLE__
-            Gui::GuiScale = (width > 2000)? 8.0f : 4.0f;
-        #else
-            Gui::GuiScale = 4.0f;
-        #endif
-    }
-	else if (width >= 800) {
-#ifdef __APPLE__
-        Gui::GuiScale = 4.0f;
-#else
-		Gui::GuiScale = 3.0f;
-#endif
-    }
-	else if (width >= 400)
-		Gui::GuiScale = 2.0f;
-	else
-		Gui::GuiScale = 1.0f;
-
-	// Apply user GUI scale override: 0=auto, 1=small (0.5x), 2=normal (1x), 3=large (1.5x)
-	switch (options.guiScale) {
-		case 1: { float s = Gui::GuiScale * 0.5f; if (s < 1.0f) s = 1.0f; Gui::GuiScale = s; } break;
-		case 2: break; // normal = auto
-		case 3: Gui::GuiScale = Gui::GuiScale * 1.5f; break;
-		default: break; // 0 = auto
-	}
+	// 0 = auto (picked from the window size), otherwise the scale set on the slider
+	Gui::GuiScale = Options::effectiveGuiScale(options.guiScale, width, height);
 
 	Gui::InvGuiScale = 1.0f / Gui::GuiScale;
 	int screenWidth  = (int)(width  * Gui::InvGuiScale);

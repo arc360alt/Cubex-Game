@@ -13,6 +13,12 @@ static const char ILLEGAL_FILE_CHARACTERS[] = {
 	'/', '\n', '\r', '\t', '\0', '\f', '`', '?', '*', '\\', '<', '>', '|', '"', ':'
 };
 
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	#define JAVA_STYLE_UI 1   // desktop: Java Edition buttons (gui/gui.png)
+#else
+	#define JAVA_STYLE_UI 0   // mobile: touch buttons and header
+#endif
+
 static const int LABEL_COLOR = 0xffa0a0a0;
 static const int DESC_COLOR  = 0xff808080;
 
@@ -59,20 +65,29 @@ SimpleChooseLevelScreen::~SimpleChooseLevelScreen()
 
 void SimpleChooseLevelScreen::init()
 {
+#if JAVA_STYLE_UI
+	const int boxH = 20;
+	bGameMode  = new Button(2, "");
+	bWorldType = new Button(3, "");
+	bCreate    = new Button(4, "Create New World");
+	bCancel    = new Button(5, "Cancel");
+#else
+	const int boxH = 24;
 	bTitle     = new Touch::THeader(0, "Create New World");
 	bBack      = new Touch::TButton(1, "Back");
 	bGameMode  = new Touch::TButton(2, "");
 	bWorldType = new Touch::TButton(3, "");
 	bCreate    = new Touch::TButton(4, "Create New World");
 	bCancel    = new Touch::TButton(5, "Cancel");
+#endif
 	tbWorldName = new TextBox(10, levelName == "_DemoLevel" ? std::string("New World") : levelName);
-	tbWorldName->h = 24;
+	tbWorldName->h = boxH;
 	tbSeed = new TextBox(11, initialSeed);
-	tbSeed->h = 24;
+	tbSeed->h = boxH;
 	updateToggleLabels();
 
-	buttons.push_back(bTitle);
-	buttons.push_back(bBack);
+	if (bTitle) buttons.push_back(bTitle);
+	if (bBack) buttons.push_back(bBack);
 	buttons.push_back(bGameMode);
 	buttons.push_back(bWorldType);
 	buttons.push_back(bCreate);
@@ -84,7 +99,7 @@ void SimpleChooseLevelScreen::init()
 	tabButtons.push_back(bWorldType);
 	tabButtons.push_back(bCreate);
 	tabButtons.push_back(bCancel);
-	tabButtons.push_back(bBack);
+	if (bBack) tabButtons.push_back(bBack);
 
 	tbWorldName->setFocus(minecraft);
 }
@@ -99,7 +114,12 @@ void SimpleChooseLevelScreen::updateToggleLabels()
 
 void SimpleChooseLevelScreen::setupPositions()
 {
+#if JAVA_STYLE_UI
+	const int headerH = 24;   // room for the title drawn in render()
+	const int btnH = 20;
+#else
 	const int headerH = bTitle->height;
+	const int btnH = 24;
 
 	bBack->x = 0;
 	bBack->y = 0;
@@ -107,13 +127,13 @@ void SimpleChooseLevelScreen::setupPositions()
 	bTitle->x = bBack->width;
 	bTitle->y = 0;
 	bTitle->width = width - bBack->width;
+#endif
 
 	// One centred column, Java style
 	const int colW = std::min(width - 40, 300);
 	const int colX = (width - colW) / 2;
 	const int gap = 6;
 	const int labelH = 12;
-	const int btnH = 24;
 	const int descH = 12;
 	const int halfW = (colW - gap) / 2;
 
@@ -144,6 +164,9 @@ void SimpleChooseLevelScreen::render( int xm, int ym, float a )
 	renderBackground();
 	glEnable2(GL_BLEND);
 
+#if JAVA_STYLE_UI
+	drawCenteredString(minecraft->font, "Create New World", width / 2, 10, 0xffffffff);
+#endif
 	drawString(minecraft->font, "World Name", tbWorldName->x, tbWorldName->y - 11, LABEL_COLOR);
 	tbWorldName->render(minecraft, xm, ym);
 

@@ -83,10 +83,7 @@ void OptionsGroup::createStepSlider( const Options::Option* option, Minecraft* m
 		steps.push_back(2); // Short
 		steps.push_back(3); // Tiny
 	} else if (option == &Options::Option::GUI_SCALE) {
-		steps.push_back(0);
-		steps.push_back(1);
-		steps.push_back(2);
-		steps.push_back(3);
+		Options::guiScaleSteps(minecraft->width, minecraft->height, steps);
 	} else if (option == &Options::Option::GRAPHICS) {
 		steps.push_back(0);
 		steps.push_back(1);

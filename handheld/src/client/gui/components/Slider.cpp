@@ -55,8 +55,7 @@ static std::string sliderValueText(SliderType sliderType, const Options::Option*
 			int idx = Mth::clamp(curStepValue, 0, 3);
 			return I18n::get(Options::DIFFICULTY_NAMES[idx]);
 		} else if (option == &Options::Option::GUI_SCALE) {
-			int idx = Mth::clamp(curStepValue, 0, 3);
-			return I18n::get(Options::GUI_SCALE[idx]);
+			return Options::guiScaleText(curStepValue);
 		} else if (option == &Options::Option::GRAPHICS) {
 			return curStepValue ? I18n::get("options.graphics.fancy") : I18n::get("options.graphics.fast");
 		} else if (option == &Options::Option::MAX_FPS) {

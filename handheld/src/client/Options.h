@@ -110,6 +110,15 @@ public:
     static const char* RENDER_DISTANCE_NAMES[];
     static const char* DIFFICULTY_NAMES[];
     static const char* GUI_SCALE[];
+
+	// GUI scale: guiScale is 0 for auto, otherwise the scale x100 (650 = 6.5x).
+	static const int GUI_SCALE_STEP = 50;      // slider steps of 0.5x
+	static float autoGuiScale(int width, int height);
+	static float maxGuiScale(int width, int height);
+	static float effectiveGuiScale(int setting, int width, int height);
+	static void guiScaleSteps(int width, int height, std::vector<int>& out);
+	static std::string guiScaleText(int setting);
+	static int sanitizeGuiScale(int setting);
 	static bool debugGl;
 
 	float music;
@@ -268,7 +277,7 @@ public:
 		} else if (item == &Option::RENDER_DISTANCE) {
 			viewDistance = value & 7;
 		} else if (item == &Option::GUI_SCALE) {
-			guiScale = value & 3;
+			guiScale = sanitizeGuiScale(value);
 		} else if (item == &Option::MAX_FPS) {
 			if (value < 1) value = 1;
 			if (value > 240 && value != 999999) value = 999999;
@@ -283,7 +292,6 @@ public:
     void toggle(const Option* option, int dir) {
         if (option == &Option::INVERT_MOUSE)	invertYMouse = !invertYMouse;
         if (option == &Option::RENDER_DISTANCE) viewDistance = (viewDistance + dir) & 7;
-        if (option == &Option::GUI_SCALE)		guiScale = (guiScale + dir) & 3;
         if (option == &Option::VIEW_BOBBING)	bobView = !bobView;
 		if (option == &Option::THIRD_PERSON)	thirdPersonView = (thirdPersonView + 1) % 3;
 		if (option == &Option::HIDE_GUI)		hideGui = !hideGui;

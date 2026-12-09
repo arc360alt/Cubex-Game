@@ -26,12 +26,14 @@ public:
 	bool handleBackEvent(bool isDown);
 
 private:
-	Touch::THeader* bTitle;
-	Touch::TButton* bBack;
-	Touch::TButton* bGameMode;  // toggles Survival / Creative
-	Touch::TButton* bWorldType; // toggles Infinite / Old
-	Touch::TButton* bCreate;
-	Touch::TButton* bCancel;
+	// Desktop uses the Java-style buttons and a plain title (bTitle and bBack
+	// stay null); mobile keeps the touch header and buttons.
+	Button* bTitle;
+	Button* bBack;
+	Button* bGameMode;  // toggles Survival / Creative
+	Button* bWorldType; // toggles Infinite / Old
+	Button* bCreate;
+	Button* bCancel;
 	TextBox* tbWorldName;
 	TextBox* tbSeed;
 

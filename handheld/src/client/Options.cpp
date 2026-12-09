@@ -4,6 +4,8 @@
 #include "renderer/LevelRenderer.h"
 #include "../platform/log.h"
 #include "../world/Difficulty.h"
+#include "../locale/I18n.h"
+#include <algorithm>
 #include <sstream>
 #include <sys/stat.h>
 #include <fstream>
@@ -243,6 +245,76 @@ const char* Options::GUI_SCALE[] = {
 	"options.guiScale.large"
 };
 
+// The scale "Auto" picks for a window of this size (in pixels).
+float Options::autoGuiScale(int width, int height)
+{
+	if (width >= 1000) {
+#ifdef __APPLE__
+		return (width > 2000) ? 8.0f : 4.0f;
+#else
+		return 4.0f;
+#endif
+	}
+	if (width >= 800) {
+#ifdef __APPLE__
+		return 4.0f;
+#else
+		return 3.0f;
+#endif
+	}
+	if (width >= 400)
+		return 2.0f;
+	return 1.0f;
+}
+
+// The largest scale that still leaves a usable GUI (at least 320x200), in 0.5x steps.
+// Never below the auto scale, so Auto always stays on the slider.
+float Options::maxGuiScale(int width, int height)
+{
+	float fit = std::min(width / 320.0f, height / 200.0f);
+	fit = (float)(int)(fit * 2.0f) / 2.0f;
+	return std::max(1.0f, std::max(fit, autoGuiScale(width, height)));
+}
+
+float Options::effectiveGuiScale(int setting, int width, int height)
+{
+	if (setting <= 0)
+		return autoGuiScale(width, height);
+	float s = setting / 100.0f;
+	return std::max(1.0f, std::min(s, maxGuiScale(width, height)));
+}
+
+void Options::guiScaleSteps(int width, int height, std::vector<int>& out)
+{
+	out.clear();
+	out.push_back(0);   // auto
+	int maxSetting = (int)(maxGuiScale(width, height) * 100.0f + 0.5f);
+	for (int v = 100; v <= maxSetting; v += GUI_SCALE_STEP)
+		out.push_back(v);
+}
+
+std::string Options::guiScaleText(int setting)
+{
+	if (setting <= 0)
+		return I18n::get(GUI_SCALE[0]);
+	char buf[16];
+	if (setting % 100 == 0)
+		snprintf(buf, sizeof(buf), "%dx", setting / 100);
+	else
+		snprintf(buf, sizeof(buf), "%gx", setting / 100.0f);
+	return buf;
+}
+
+// Saved values from before the slider (1..3 meant small/normal/large) read as auto.
+int Options::sanitizeGuiScale(int setting)
+{
+	if (setting < 100)
+		return 0;
+	if (setting > 2000)
+		setting = 2000;
+	return (setting + GUI_SCALE_STEP / 2) / GUI_SCALE_STEP * GUI_SCALE_STEP;
+}
+
 void Options::setSettingsPath(const std::string& path) {
 	optionsFile.setSettingsPath(path);
 }
@@ -358,7 +430,7 @@ void Options::update()
 		}
 		if (key == OptionStrings::Graphics_GuiScale) {
 			readInt(value, guiScale);
-			guiScale &= 3;
+			guiScale = sanitizeGuiScale(guiScale);
 		}
 		if (key == OptionStrings::Graphics_VSync) {
 			readBool(value, enableVsync);

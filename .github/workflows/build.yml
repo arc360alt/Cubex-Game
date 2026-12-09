@@ -1,6 +1,6 @@
 name: Build
 
-# Builds the game for Linux and Windows, then publishes both as a GitHub
+# Builds the game for Linux, Windows and macOS, then publishes them as a GitHub
 # release named after the game version and the commit that triggered it.
 # (The old all-platform workflow is parked in ci.ymldisabled.)
 
@@ -25,6 +25,7 @@ jobs:
     name: Linux (x86_64)
     runs-on: ubuntu-latest
     container: debian:bookworm
+    timeout-minutes: 20   # normally 2-4; stop a stuck or runaway build early
     steps:
       - name: Install dependencies
         run: |
@@ -81,6 +82,7 @@ jobs:
   windows:
     name: Windows (x86_64)
     runs-on: windows-latest
+    timeout-minutes: 20   # normally 2-4; stop a stuck or runaway build early
     defaults:
       run:
         shell: msys2 {0}
@@ -121,11 +123,93 @@ jobs:
           name: windows
           path: cubex-windows-x86_64.zip
 
+  # ── macOS (arm64 / Apple Silicon) ─────────────────────────────────────────
+  # SDL2 and libpng are built from source as static libraries, so the binary
+  # only needs what ships with macOS (frameworks, libcurl, libz), works from
+  # macOS 11 on, and needs nothing from Homebrew. (Homebrew's "sdl2" is now
+  # sdl2-compat, which dlopen()s SDL3 at runtime and can't easily be bundled.)
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-latest
+    timeout-minutes: 20   # normally 2-4; stop a stuck or runaway build early
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      SDL2_VERSION: "2.32.10"
+      LIBPNG_VERSION: "1.6.59"
+      DEPS: ${{ github.workspace }}/deps
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache static dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: macos-arm64-deps-sdl${{ env.SDL2_VERSION }}-png${{ env.LIBPNG_VERSION }}-min${{ env.MACOSX_DEPLOYMENT_TARGET }}
+
+      - name: Build SDL2 and libpng (static)
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          COMMON="-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET -DCMAKE_INSTALL_PREFIX=$DEPS"
+
+          git clone -q --depth 1 --branch release-$SDL2_VERSION https://github.com/libsdl-org/SDL sdl-src
+          cmake -S sdl-src -B sdl-src/build $COMMON -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF
+          cmake --build sdl-src/build -j$(sysctl -n hw.logicalcpu)
+          cmake --install sdl-src/build
+
+          git clone -q --depth 1 --branch v$LIBPNG_VERSION https://github.com/pnggroup/libpng png-src
+          cmake -S png-src -B png-src/build $COMMON -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
+          cmake --build png-src/build -j$(sysctl -n hw.logicalcpu)
+          cmake --install png-src/build
+
+      - name: Build
+        working-directory: handheld/project/macos
+        run: |
+          make BUILD=release -j$(sysctl -n hw.logicalcpu) \
+            SDL2_CFLAGS="$($DEPS/bin/sdl2-config --cflags)" \
+            SDL2_LIBS="$($DEPS/bin/sdl2-config --static-libs)" \
+            PNG_CFLAGS="-I$DEPS/include/libpng16" \
+            PNG_LIBS="$DEPS/lib/libpng16.a" \
+            CURL_CFLAGS= CURL_LIBS=-lcurl
+
+      - name: Check it only links to system libraries
+        run: |
+          otool -L handheld/project/macos/minecraftpe
+          if otool -L handheld/project/macos/minecraftpe | tail -n +2 | grep -Ev '^[[:space:]]+(/usr/lib/|/System/Library/)'; then
+            echo "::error::The macOS build links to libraries that aren't part of macOS"
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          set -e
+          OUT=dist/cubex-macos
+          mkdir -p $OUT
+          cp handheld/project/macos/minecraftpe $OUT/
+          cp -R handheld/data $OUT/
+          cat > $OUT/README.txt <<'TXT'
+          Cubex for macOS (Apple Silicon, macOS 11 or newer)
+
+          The game isn't signed by Apple, so macOS blocks it the first time.
+          In Terminal, in this folder, run once:
+
+              xattr -dr com.apple.quarantine .
+
+          then start it with ./minecraftpe (or double-click minecraftpe).
+          TXT
+          tar -C dist -czf cubex-macos-arm64.tar.gz cubex-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: cubex-macos-arm64.tar.gz
+
   # ── Release ───────────────────────────────────────────────────────────────
   release:
     name: Publish release
     runs-on: ubuntu-latest
-    needs: [ linux, windows ]
+    needs: [ linux, windows, macos ]
     permissions:
       contents: write
     steps:

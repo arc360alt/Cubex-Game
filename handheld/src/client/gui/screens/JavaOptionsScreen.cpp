@@ -62,8 +62,8 @@ OptionWidget::OptionWidget(int id, Minecraft* minecraft, const Options::Option* 
 		kind = CYCLE;
 		for (int i = 0; i <= 3; ++i) steps.push_back(i);
 	} else if (option == &Options::Option::GUI_SCALE) {
-		kind = CYCLE;
-		for (int i = 0; i <= 3; ++i) steps.push_back(i);
+		kind = SLIDER_STEPS;
+		Options::guiScaleSteps(minecraft->width, minecraft->height, steps);
 	} else if (option == &Options::Option::GRAPHICS) {
 		kind = CYCLE;
 		steps.push_back(0); steps.push_back(1);
@@ -130,7 +130,7 @@ std::string OptionWidget::valueText() const
 	if (option == &Options::Option::DIFFICULTY)
 		return I18n::get(Options::DIFFICULTY_NAMES[Mth::clamp(value, 0, 3)]);
 	if (option == &Options::Option::GUI_SCALE)
-		return I18n::get(Options::GUI_SCALE[Mth::clamp(value, 0, 3)]);
+		return Options::guiScaleText(value);
 	if (option == &Options::Option::GRAPHICS)
 		return I18n::get(value ? "options.graphics.fancy" : "options.graphics.fast");
 	if (option == &Options::Option::MAX_FPS) {
@@ -171,8 +171,9 @@ void OptionWidget::dragTo(int mx, bool commit)
 		int i = (int)(p * (steps.size() - 1) + 0.5f);
 		stepValue = steps[i];
 		pos = (float)i / (float)(steps.size() - 1);
-		// (render distance rebuilds the world: only on letting go)
-		if (commit || option != &Options::Option::RENDER_DISTANCE)
+		// (render distance rebuilds the world, and GUI scale resizes the slider
+		//  under the mouse: those only on letting go)
+		if (commit || (option != &Options::Option::RENDER_DISTANCE && option != &Options::Option::GUI_SCALE))
 			if (o.getIntValue(option) != stepValue) o.set(option, stepValue);
 		msg = I18n::get(option->getCaptionId()) + ": " + valueText();
 	}
