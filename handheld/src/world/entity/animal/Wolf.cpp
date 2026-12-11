@@ -136,9 +136,9 @@ bool Wolf::hurt(Entity* source, int dmg)
 		setAngry(true);
 		attackTargetId = source->entityId;
 		// the pack joins in
-		EntityList near = level->getEntities(this, bb.grow(16, 4, 16));
-		for (unsigned int i = 0; i < near.size(); ++i) {
-			Entity* e = near[i];
+		EntityList nearby = level->getEntities(this, bb.grow(16, 4, 16));
+		for (unsigned int i = 0; i < nearby.size(); ++i) {
+			Entity* e = nearby[i];
 			if (e->getEntityTypeId() != MobTypes::Wolf) continue;
 			Wolf* w = (Wolf*)e;
 			if (w->isTame() || w->attackTargetId) continue;
@@ -163,9 +163,9 @@ Entity* Wolf::findAttackTarget()
 				return e;
 		}
 	}
-	EntityList near = level->getEntities(this, owner->bb.grow(10, 4, 10));
-	for (unsigned int i = 0; i < near.size(); ++i) {
-		Entity* e = near[i];
+	EntityList nearby = level->getEntities(this, owner->bb.grow(10, 4, 10));
+	for (unsigned int i = 0; i < nearby.size(); ++i) {
+		Entity* e = nearby[i];
 		if (!e->isAlive() || !e->isMob() || ((Mob*)e)->getCreatureBaseType() != MobTypes::BaseEnemy) continue;
 		Entity* t = ((PathfinderMob*)e)->getAttackTarget();
 		if (t == owner) return e;

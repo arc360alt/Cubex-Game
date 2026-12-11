@@ -2532,12 +2532,12 @@ void Level::lightningEffect(float x, float y, float z)
 	Bolt bolt = { x, y, z, 10, random.nextInt() };
 	bolts.push_back(bolt);
 	// Thunder: heard from anywhere, from the strike's direction
-	Player* near = getNearestPlayer(x, y, z, -1);
-	if (near) {
-		float dx = x - near->x, dy = y - near->y, dz = z - near->z;
+	Player* nearby = getNearestPlayer(x, y, z, -1);
+	if (nearby) {
+		float dx = x - nearby->x, dy = y - nearby->y, dz = z - nearby->z;
 		const float d = Mth::sqrt(dx * dx + dy * dy + dz * dz);
 		const float s = d > 8 ? 8 / d : 1;
-		playSound(near->x + dx * s, near->y + dy * s, near->z + dz * s, "random.explode", d < 32 ? 1.0f : 0.6f, 0.45f + random.nextFloat() * 0.15f);
+		playSound(nearby->x + dx * s, nearby->y + dy * s, nearby->z + dz * s, "random.explode", d < 32 ? 1.0f : 0.6f, 0.45f + random.nextFloat() * 0.15f);
 	}
 }
 
@@ -2551,9 +2551,9 @@ void Level::strikeLightning(int x, int y, int z)
 	}
 	if (difficulty >= Difficulty::NORMAL && getTile(x, y, z) == 0 && ((Tile*)Tile::fire)->mayPlace(this, x, y, z))
 		setTile(x, y, z, Tile::fire->id);
-	EntityList near = getEntities(NULL, AABB(x - 3.0f, y - 3.0f, z - 3.0f, x + 4.0f, y + 6.0f, z + 4.0f));
-	for (unsigned int i = 0; i < near.size(); ++i) {
-		Entity* e = near[i];
+	EntityList nearby = getEntities(NULL, AABB(x - 3.0f, y - 3.0f, z - 3.0f, x + 4.0f, y + 6.0f, z + 4.0f));
+	for (unsigned int i = 0; i < nearby.size(); ++i) {
+		Entity* e = nearby[i];
 		if (e->removed) continue;
 		e->hurt(NULL, 5);
 		if (e->onFire < 160) e->onFire = 160;
