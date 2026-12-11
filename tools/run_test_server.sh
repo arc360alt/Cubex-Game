@@ -67,6 +67,9 @@ CONF
 if [ -n "$ACCOUNTSDB" ]; then
   echo "accountsdb=$ACCOUNTSDB" >> "$CONFIG"
 fi
+if [ -n "$MOTD" ]; then
+  echo "motd=$MOTD" >> "$CONFIG"
+fi
 if [ -n "$OPS" ]; then
   echo "ops=$OPS" >> "$CONFIG"
   if [ -z "$ACCOUNTSDB" ]; then

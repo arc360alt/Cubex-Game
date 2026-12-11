@@ -29,6 +29,8 @@
 #include "EndPortalTile.h"
 #include "EndCrystalTile.h"
 #include "DragonEggTile.h"
+#include "RedstoneTiles.h"
+#include "AncientDebrisTile.h"
 
 const int Tile::RENDERLAYER_OPAQUE          = 0;
 const int Tile::RENDERLAYER_ALPHATEST       = 1;
@@ -100,6 +102,7 @@ Tile* Tile::redStoneOre = NULL;
 Tile* Tile::redStoneOre_lit = NULL;
 Tile* Tile::goldOre     = NULL;
 Tile* Tile::quartzOre   = NULL;
+Tile* Tile::ancientDebris = NULL;
 Tile* Tile::ironOre     = NULL;
 Tile* Tile::coalOre     = NULL;
 Tile* Tile::lapisOre    = NULL;
@@ -113,6 +116,16 @@ Tile* Tile::sign        = NULL;
 Tile* Tile::wallSign    = NULL;
 Tile* Tile::mossStone	= NULL;
 Tile* Tile::torch       = NULL;
+Tile* Tile::lever       = NULL;
+Tile* Tile::button      = NULL;
+Tile* Tile::redStoneDust = NULL;
+Tile* Tile::pistonBase  = NULL;
+Tile* Tile::pistonSticky = NULL;
+Tile* Tile::pistonHead  = NULL;
+Tile* Tile::notGate_off = NULL;
+Tile* Tile::notGate_on  = NULL;
+Tile* Tile::diode_off   = NULL;
+Tile* Tile::diode_on    = NULL;
 Tile* Tile::water       = NULL;
 Tile* Tile::lava        = NULL;
 FireTile* Tile::fire    = NULL;
@@ -227,6 +240,17 @@ void Tile::initTiles() {
 	mossStone	= (new Tile(48, 36, Material::stone))->init()->setDestroyTime(2.0f)->setExplodeable(10)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("stoneMoss");
 	obsidian    = (new ObsidianTile(49, 37, false))->init()->setDestroyTime(10.0f)->setExplodeable(2000)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("obsidian");
 	torch       = (new TorchTile(50, 5 * 16))->init()->setDestroyTime(0.0f)->setLightEmission(15 / 16.0f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Tools)->setDescriptionId("torch");
+	// basic redstone
+	redStoneDust = (new RedstoneWireTile(55, 164))->init()->setDestroyTime(0.0f)->setSoundType(SOUND_STONE)->setDescriptionId("redstoneDust");   // (the item is redstone)
+	lever        = (new LeverTile(69, 96))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("lever");
+	button       = (new ButtonTile(77, 1))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("button");
+	pistonBase   = (new PistonBaseTile(33, false))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("pistonBase");
+	pistonSticky = (new PistonBaseTile(29, true))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("pistonStickyBase");
+	notGate_off  = (new NotGateTile(75, 115, false))->init()->setDestroyTime(0.0f)->setSoundType(SOUND_WOOD)->setDescriptionId("notGate");
+	notGate_on   = (new NotGateTile(76, 99, true))->init()->setDestroyTime(0.0f)->setLightEmission(0.5f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("notGate");
+	diode_off    = (new DiodeTile(93, false))->init()->setDestroyTime(0.0f)->setSoundType(SOUND_WOOD)->setDescriptionId("diode");
+	diode_on     = (new DiodeTile(94, true))->init()->setDestroyTime(0.0f)->setLightEmission(0.5f)->setSoundType(SOUND_WOOD)->setDescriptionId("diode");
+	pistonHead   = (new PistonHeadTile(34))->init()->setDestroyTime(0.5f)->setSoundType(SOUND_STONE)->setDescriptionId("pistonBase");
 
 	stairs_wood = (new StairTile(53, wood))->init()->setCategory(ItemCategory::Structures)->setDescriptionId("stairsWood");
 	chest		= (new ChestTile(54))->init()->setCategory(ItemCategory::Structures)->setDestroyTime(2.5f)->setSoundType(SOUND_WOOD)->setDescriptionId("chest");//->sendTileData();
@@ -272,6 +296,8 @@ void Tile::initTiles() {
 	// nether portal: no category, so it stays out of the creative inventory
 	portalTile = (new PortalTile(90))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setLightEmission(0.75f)->setSoundType(SOUND_GLASS)->setDescriptionId("portal");
 	quartzOre = (new OreTile(153, 5 + 11 * 16))->init()->setDestroyTime(3.0f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("netherquartz");
+	// (its textures use the cake slots: there is no cake)
+	ancientDebris = (new AncientDebrisTile(214, 121, 122))->init()->setDestroyTime(30.0f)->setExplodeable(1200)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("ancientDebris");
 	invisible_bedrock = (new InvisibleTile(95, 0, Material::stone))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setCategory(ItemCategory::Structures);//->setSoundType(SOUND_SILENT);
 	trapdoor = (new TrapDoorTile(96, Material::wood))->init()->setDestroyTime(3.0f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Structures)->setDescriptionId("trapdoor");//->sendTileData();
 

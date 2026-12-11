@@ -182,6 +182,12 @@ Packet* MinecraftPackets::createPacket(int id)
 	case PACKET_ACHIEVEMENTS:
 		packet = new AchievementsPacket();
 		break;
+	case PACKET_WEATHER:
+		packet = new WeatherPacket();
+		break;
+	case PACKET_EXPERIENCE:
+		packet = new ExperiencePacket();
+		break;
 	}
 
     return packet;

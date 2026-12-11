@@ -206,6 +206,22 @@ public:
 	// Unlocked achievements, a bit each (Achievements::all()'s order);
 	// online, a client's copy comes from the server (AchievementsPacket)
 	uint64_t achievements;
+	// Statistics (PlayerStats::...), the server's; a client's copy comes with
+	// AchievementsPacket. statX/statZ: where it last measured the walking from.
+	int stats[8];
+	int lastAttackedId, lastAttackedTime;
+
+	// Experience (Java's): a level, and how far into the next one (0..1)
+	int experienceLevel;
+	int totalExperience;
+	float experienceProgress;
+	int getXpNeededForNextLevel() const;
+	void giveExperience(int amount);      // server side
+	void giveExperienceLevels(int levels); // (negative: spend them)
+	void setExperience(int level, float progress, int total);   // client: from the server
+	// The game's: the player's experience changed (send it to them)
+	static void (*onExperienceChanged)(Player* player);   // what we last hit, and for how much longer it counts (ticks)
+	float statX, statZ;
 
 	Abilities abilities;
 	SimpleFoodData foodData;

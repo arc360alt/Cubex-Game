@@ -81,6 +81,8 @@ public:
 	virtual void handle(const RakNet::RakNetGUID& source, SendInventoryPacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, ChangeDimensionPacket* packet);
 	virtual void handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet);
+	virtual void handle(const RakNet::RakNetGUID& source, WeatherPacket* packet);
+	virtual void handle(const RakNet::RakNetGUID& source, ExperiencePacket* packet);
 private:
 
 	void requestNextChunk();

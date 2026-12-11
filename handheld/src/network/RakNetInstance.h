@@ -30,6 +30,7 @@ typedef struct PingedCompatibleServer
 	RakNet::TimeMS lastSeenTime;
 	unsigned short latencyMs;
 	bool isSpecial;
+	int players, maxPlayers;   // -1: the server didn't say
 } PingedCompatibleServer;
 typedef std::vector<PingedCompatibleServer> ServerList;
 
@@ -92,6 +93,10 @@ public:
 	void disconnect();
 
 	void announceServer(const std::string& localName);
+	// What the server list shows for us instead of our name (server.properties'
+	// motd=), and whether a player plays on this machine (counts as one)
+	static std::string motd;
+	static bool hostPlays;
 
 	RakNet::RakPeerInterface* getPeer();
 	bool isMyLocalGuid(const RakNet::RakNetGUID& guid);
@@ -123,6 +128,8 @@ private:
 	RakNet::RakNetGUID			serverGuid;
 
 	ServerList		availableServers;
+	std::string		announcedName;
+	RakNet::TimeMS	lastAnnounce;
 	bool			isPingingForServers;
 	int				pingPort;
 	RakNet::TimeMS	lastPingTime;

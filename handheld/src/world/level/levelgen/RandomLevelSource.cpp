@@ -480,6 +480,8 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
 	if (spawnMobs && !level->isClientSide)
 		MobSpawner::postProcessSpawnMobs(level, biome, xo + 8, zo + 8, 16, 16, &random);
+	if (!level->isClientSide)
+		villages->spawnVillagers(xo + 8, zo + 8);
 
 	//LOGI("Reading temp: 1\n");
     float* temperatures = level->getBiomeSource()->getTemperatureBlock(/*NULL,*/ xo + 8, zo + 8, 16, 16);

@@ -25,6 +25,14 @@ public:
 
 	bool tesselateTorchInWorld(Tile* tt, int x, int y, int z);
     bool tesselateLadderInWorld(Tile* tt, int x, int y, int z);
+    // redstone
+    bool tesselateDustInWorld(Tile* tt, int x, int y, int z);
+    bool tesselateLeverInWorld(Tile* tt, int x, int y, int z);
+    bool tesselateDiodeInWorld(Tile* tt, int x, int y, int z);
+    bool tesselatePistonInWorld(Tile* tt, int x, int y, int z);
+    void tesselateFacingBox(Tile* tt, int x, int y, int z, int facing, float tilt,
+                            float x0, float y0, float z0, float x1, float y1, float z1,
+                            int texTop, int texBottom, int texSide);
     bool tesselateCactusInWorld(Tile* tt, int x, int y, int z);
     bool tesselateCactusInWorld(Tile* tt, int x, int y, int z, float r, float g, float b);
 	bool tesselateCrossInWorld(Tile* tt, int x, int y, int z);

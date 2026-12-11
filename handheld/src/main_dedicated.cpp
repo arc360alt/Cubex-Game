@@ -11,6 +11,7 @@
 #include "world/level/chunk/ChunkSource.h"
 #include "server/ArgumentsSettings.h"
 #include "network/ServerSideNetworkHandler.h"
+#include "network/RakNetInstance.h"
 #include "platform/CThread.h"
 #include "platform/time.h"
 #include "SharedConstants.h"
@@ -68,6 +69,8 @@ int main(int numArguments, char* pszArgs[]) {
 	((MAIN_CLASS*)g_app)->externalCacheStoragePath = aSettings.getCachePath();
 	((MAIN_CLASS*)g_app)->accountsDbPath = aSettings.getAccountsDbPath();
 	ServerSideNetworkHandler::setConfigOperators(aSettings.getOperatorUuids());
+	RakNetInstance::motd = aSettings.getMotd();
+	printf("MOTD: %s\n", RakNetInstance::motd.c_str());
 	if (!ServerSideNetworkHandler::configOperatorUuids.empty())
 		printf("Operators by account UUID: %d (from ops=)\n", (int)ServerSideNetworkHandler::configOperatorUuids.size());
 

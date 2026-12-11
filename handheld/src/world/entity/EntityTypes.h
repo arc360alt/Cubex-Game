@@ -33,6 +33,7 @@ public:
 	static const int IdSmallFireball = 84;
 	static const int IdThrownEnderpearl = 85;
 	static const int IdEyeOfEnderSignal = 86;
+	static const int IdExperienceOrb = 87;
 };
 
 // For now; mobs 0-63
@@ -48,6 +49,9 @@ public:
 	static const int Cow        = 11;
     static const int Pig        = 12;
 	static const int Sheep      = 13;
+	static const int Wolf       = 14;
+	static const int Squid      = 15;
+	static const int Villager   = 16;
 
 	static const int Zombie		= 32;
 	static const int Creeper	= 33;
@@ -55,6 +59,7 @@ public:
 	static const int Spider		= 35;
 	static const int PigZombie	= 36;
 	static const int Blaze		= 37;
+	static const int Enderman	= 38;
 	static const int EnderDragon	= 63;
 };
 

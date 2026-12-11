@@ -273,6 +273,28 @@ Recipes::Recipes()
 		definition( 'X', ItemInstance(Item::coal, 1, CoalItem::CHAR_COAL),//
 					'#', Item::stick));
 
+	// redstone
+	addShapedRecipe(ItemInstance(Tile::lever, 1), //
+		"X", //
+		"#", //
+
+		definition('X', Item::stick, '#', Tile::stoneBrick));
+	addShapedRecipe(ItemInstance(Tile::button, 1), //
+		"#", //
+
+		definition('#', Tile::rock));
+	addShapedRecipe(ItemInstance(Tile::pistonBase, 1), //
+		"TTT", //
+		"#X#", //
+		"#R#", //
+
+		definition('#', Tile::stoneBrick, 'X', Item::ironIngot, 'R', Item::redStone, 'T', RecipeGroup::planks));
+	addShapedRecipe(ItemInstance(Tile::pistonSticky, 1), //
+		"S", //
+		"P", //
+
+		definition('S', Item::slimeBall, 'P', Tile::pistonBase));
+
 	addShapedRecipe(ItemInstance(Tile::lantern, 1), //
 		"I", //
 		"T", //
@@ -438,17 +460,17 @@ Recipes::Recipes()
 
 	//	definition('#', Tile::stoneBrick, 'X', Item::stick));
 
-	//addShapedRecipe(ItemInstance(Tile::notGate_on, 1), //
-	//	"X", //
-	//	"#", //
+	addShapedRecipe(ItemInstance(Tile::notGate_on, 1), //
+		"X", //
+		"#", //
 
-	//	definition('#', Item::stick, 'X', Item::redStone));
+		definition('#', Item::stick, 'X', Item::redStone));
 
-	//addShapedRecipe(ItemInstance(Item::diode, 1), //
-	//	"#X#", //
-	//	"III", //
+	addShapedRecipe(ItemInstance(Item::diode, 1), //
+		"#X#", //
+		"III", //
 
-	//	definition('#', Tile::notGate_on, 'X', Item::redStone, 'I', Tile::rock));
+		definition('#', Tile::notGate_on, 'X', Item::redStone, 'I', Tile::rock));
 
 
 	//addShapedRecipe(ItemInstance(Item::clock, 1), //
@@ -520,6 +542,10 @@ Recipes::Recipes()
 	//	"###", //
 
 	//	'#', Tile::obsidian, 'B', Item::book, 'D', Item::emerald);
+
+	// netherite: a scrap and a gold ingot make two ingots
+	addShapelessRecipe(ItemInstance(Item::netheriteIngot, 2), //
+		definition('#', Item::netheriteScrap, 'X', Item::goldIngot));
 
 	addShapelessRecipe(ItemInstance(Item::blazePowder, 2), //
 		definition('#', Item::blazeRod));

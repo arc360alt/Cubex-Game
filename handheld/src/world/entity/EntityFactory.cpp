@@ -11,6 +11,7 @@
 #include "projectile/EyeOfEnderSignal.h"
 #include "Painting.h"
 #include "item/FallingTile.h"
+#include "item/ExperienceOrb.h"
 
 Entity* EntityFactory::CreateEntity( int typeId, Level* level )
 {
@@ -25,6 +26,7 @@ Entity* EntityFactory::CreateEntity( int typeId, Level* level )
         case EntityTypes::IdThrownEnderpearl: return new ThrownEnderpearl(level);
         case EntityTypes::IdEyeOfEnderSignal: return new EyeOfEnderSignal(level);
 		case EntityTypes::IdPainting:   return new Painting(level);
+		case EntityTypes::IdExperienceOrb: return new ExperienceOrb(level);
 	}
 	return NULL;
 }

@@ -19,6 +19,7 @@
 #include "../EntityEvent.h"
 #include "../../Difficulty.h"
 #include "../../item/ArmorItem.h"
+#include "../item/ExperienceOrb.h"
 
 const float Player::DEFAULT_WALK_SPEED = 0.1f;
 const float Player::DEFAULT_FLY_SPEED = 0.02f;
@@ -30,6 +31,7 @@ static void loadArmor(ItemInstance* armor, ListTag* listTag);
 Player::Player(Level* level, bool isCreative)
 :	super(level),
 	achievements(0),
+	statX(0), statZ(0),
 	userType(0),
 	playerHasRespawnPosition(false),
 	hasFakeInventory(false),
@@ -45,6 +47,12 @@ Player::Player(Level* level, bool isCreative)
 {
 	LOGI("[Player] Constructor: this=%p, inventory ptr=%p", this, inventory);
 	canRemove = false;
+	for (int i = 0; i < 8; ++i) stats[i] = 0;
+	lastAttackedId = 0;
+	lastAttackedTime = 0;
+	experienceLevel = 0;
+	totalExperience = 0;
+	experienceProgress = 0;
 
 	_init();
 	entityRendererId = ER_PLAYER_RENDERER;
@@ -223,6 +231,7 @@ bool Player::checkBed() {
 }
 
 void Player::tick() {
+	if (lastAttackedTime > 0) --lastAttackedTime;
 	bool shouldSleep = entityData.getFlag<SharedFlagsInformation::SharedFlagsInformationType>(DATA_PLAYER_FLAGS_ID, PLAYER_SLEEP_FLAG);
 	if(shouldSleep != isSleeping()) {
 		if(isSleeping()) {
@@ -235,6 +244,14 @@ void Player::tick() {
 	// (the server unlocks achievements: once a second, a look at what you've got)
 	if (!level->isClientSide && tickCount % 20 == 7)
 		Achievements::check(this);
+	// (statistics: time, and how far you've walked - not flown or teleported)
+	if (!level->isClientSide && isAlive()) {
+		++stats[PlayerStats::PLAY_TIME];
+		const float dx = x - statX, dz = z - statZ;
+		const float d = Mth::sqrt(dx * dx + dz * dz);
+		if (d > 0 && d < 1.0f && !abilities.flying) stats[PlayerStats::WALK_CM] += (int)(d * 100 + 0.5f);
+		statX = x; statZ = z;
+	}
 
 	if(isSleeping()) {
 		sleepCounter++;
@@ -468,6 +485,15 @@ int Player::getScore() {
 
 void Player::die(Entity* source) {
 	super::die(source);
+	if (!level->isClientSide) {
+		++stats[PlayerStats::DEATHS];
+		// some of your experience falls where you died; the rest is gone
+		int drop = experienceLevel * 7;
+		if (drop > 100) drop = 100;
+		if (drop > 0) ExperienceOrb::award(level, x, y - heightOffset + 0.5f, z, drop);
+		setExperience(0, 0, 0);
+		if (onExperienceChanged) onExperienceChanged(this);
+	}
 	this->setSize(0.2f, 0.2f);
 	setPos(x, y, z);
 	yd = 0.1f;
@@ -624,6 +650,11 @@ void Player::readAdditionalSaveData(CompoundTag* entityTag) {
 
     dimension = entityTag->getInt("Dimension");
 	if (entityTag->contains("Achievements")) achievements = Achievements::load(entityTag->getString("Achievements"));
+	if (entityTag->contains("Stats")) PlayerStats::load(stats, entityTag->getString("Stats"));
+	experienceLevel = entityTag->getInt("XpLevel");
+	experienceProgress = entityTag->getFloat("XpP");
+	totalExperience = entityTag->getInt("XpTotal");
+	statX = x; statZ = z;
 
     // Load camera rotation
     if (entityTag->contains("yRot")) yRot = entityTag->getFloat("yRot");
@@ -676,6 +707,10 @@ void Player::addAdditonalSaveData(CompoundTag* entityTag) {
 
 	entityTag->putInt("Dimension", dimension);
 	entityTag->putString("Achievements", Achievements::save(achievements));
+	entityTag->putString("Stats", PlayerStats::save(stats));
+	entityTag->putInt("XpLevel", experienceLevel);
+	entityTag->putFloat("XpP", experienceProgress);
+	entityTag->putInt("XpTotal", totalExperience);
 
 	// Save camera rotation
 	entityTag->putFloat("yRot", yRot);
@@ -813,7 +848,50 @@ void Player::interact(Entity* entity) {
 	//}
 //}
 
+void (*Player::onExperienceChanged)(Player* player) = NULL;
+
+int Player::getXpNeededForNextLevel() const
+{
+	if (experienceLevel >= 30) return 62 + (experienceLevel - 30) * 7;
+	if (experienceLevel >= 15) return 17 + (experienceLevel - 15) * 3;
+	return 17;
+}
+
+void Player::giveExperience(int amount)
+{
+	if (amount <= 0) return;
+	totalExperience += amount;
+	experienceProgress += (float)amount / getXpNeededForNextLevel();
+	while (experienceProgress >= 1.0f) {
+		experienceProgress = (experienceProgress - 1.0f) * getXpNeededForNextLevel();
+		++experienceLevel;
+		experienceProgress /= getXpNeededForNextLevel();
+		if (experienceLevel % 5 == 0) level->playSound(this, "random.pop", 0.6f, 0.6f);
+	}
+	if (!level->isClientSide && onExperienceChanged) onExperienceChanged(this);
+}
+
+void Player::giveExperienceLevels(int levels)
+{
+	experienceLevel += levels;
+	if (experienceLevel < 0) {
+		experienceLevel = 0;
+		experienceProgress = 0;
+		totalExperience = 0;
+	}
+	if (!level->isClientSide && onExperienceChanged) onExperienceChanged(this);
+}
+
+void Player::setExperience(int lvl, float progress, int total)
+{
+	experienceLevel = lvl;
+	experienceProgress = progress;
+	totalExperience = total;
+}
+
 void Player::attack(Entity* entity) {
+	lastAttackedId = entity->entityId;
+	lastAttackedTime = 100;
 	int dmg = inventory->getAttackDamage(entity);
     if (dmg > 0) {
         if (entity->hurt(this, dmg))

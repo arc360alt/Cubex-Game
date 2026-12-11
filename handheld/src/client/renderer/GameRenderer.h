@@ -31,6 +31,7 @@ public:
 	void render(float a);
 	void renderLevel(float a);
 	void renderItemInHand(float a, int eye);
+	void renderWeather(float a);   // rain, snow and lightning bolts
 
 	void onGraphicsReset();
 

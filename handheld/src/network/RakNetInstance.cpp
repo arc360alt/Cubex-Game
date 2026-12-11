@@ -9,9 +9,17 @@
 #include "../AppConstants.h"
 
 #include "../platform/log.h"
+#include <cstdio>
 
 #define APP_IDENTIFIER "MCCPP;" APP_VERSION_STRING ";"
 #define APP_IDENTIFIER_MINECON "MCCPP;MINECON;"
+
+std::string RakNetInstance::motd;
+#ifdef STANDALONE_SERVER
+bool RakNetInstance::hostPlays = false;
+#else
+bool RakNetInstance::hostPlays = true;
+#endif
 
 RakNetInstance::RakNetInstance()
 :	rakPeer(NULL),
@@ -20,7 +28,8 @@ RakNetInstance::RakNetInstance()
 	lastPingTime(0),
 	_isServer(false),
 	_isLoggedIn(false),
-	_broadcastFilter(NULL)
+	_broadcastFilter(NULL),
+	lastAnnounce(0)
 {
 	rakPeer = RakNet::RakPeerInterface::GetInstance();
 	rakPeer->SetTimeoutTime(20000, RakNet::UNASSIGNED_SYSTEM_ADDRESS);
@@ -67,7 +76,17 @@ void RakNetInstance::announceServer(const std::string& localName)
 #else
 		connectionData += APP_IDENTIFIER;
 #endif
-		connectionData += localName.c_str();
+		announcedName = localName;
+		lastAnnounce = RakNet::GetTimeMS();
+		if (!localName.empty()) {
+			connectionData += (motd.empty() ? localName : motd).c_str();
+			// then how many are on: "\x1f<players>/<max>"
+			char counts[32];
+			const int players = (int)rakPeer->NumberOfConnections() + (hostPlays ? 1 : 0);
+			const int maxPlayers = (int)rakPeer->GetMaximumIncomingConnections() + (hostPlays ? 1 : 0);
+			sprintf(counts, "\x1f%d/%d", players, maxPlayers);
+			connectionData += counts;
+		}
 
 		RakNet::BitStream bitStream;
 		bitStream.Write(connectionData);
@@ -187,6 +206,10 @@ bool RakNetInstance::isMyLocalGuid(const RakNet::RakNetGUID& guid)
 void RakNetInstance::runEvents(NetEventCallback* callback)
 {
 	RakNet::Packet* currentEvent;
+
+	// keep the player count we answer server-list pings with fresh
+	if (_isServer && !announcedName.empty() && RakNet::GetTimeMS() - lastAnnounce > 2000)
+		announceServer(announcedName);
 
 	while ((currentEvent = rakPeer->Receive()) != NULL)
 	{
@@ -719,6 +742,17 @@ const char* RakNetInstance::getPacketName(int packetId)
 }
 #endif
 
+// "name\x1fplayers/max" -> name, players, max
+static void splitPong(RakNet::RakString& name, int& players, int& maxPlayers)
+{
+	players = maxPlayers = -1;
+	std::string s = name.C_String();
+	std::string::size_type sep = s.find('\x1f');
+	if (sep == std::string::npos) return;
+	sscanf(s.c_str() + sep + 1, "%d/%d", &players, &maxPlayers);
+	name = s.substr(0, sep).c_str();
+}
+
 int RakNetInstance::handleUnconnectedPong(const RakNet::RakString& data, RakNet::TimeMS sendPingTime, const RakNet::Packet* p, const char* appid, bool insertAtBeginning)
 {
 	RakNet::RakString appIdentifier(appid);
@@ -742,6 +776,7 @@ int RakNetInstance::handleUnconnectedPong(const RakNet::RakString& data, RakNet:
 			else {
 				availableServers[i].name = data.SubStr(appIdentifier.GetLength(), data.GetLength() - appIdentifier.GetLength());
 			}
+			splitPong(availableServers[i].name, availableServers[i].players, availableServers[i].maxPlayers);
 			//LOGI("Swapping name: %s\n", availableServers[i].name.C_String());
 			return i;
 		}
@@ -752,6 +787,7 @@ int RakNetInstance::handleUnconnectedPong(const RakNet::RakString& data, RakNet:
 	server.latencyMs = latencyMs;
 	server.isSpecial = false;
 	server.name = data.SubStr(appIdentifier.GetLength(), data.GetLength() - appIdentifier.GetLength());
+	splitPong(server.name, server.players, server.maxPlayers);
 
 	if (insertAtBeginning) {
 		availableServers.insert(availableServers.begin(), server);

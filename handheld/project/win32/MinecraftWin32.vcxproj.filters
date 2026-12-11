@@ -1169,6 +1169,33 @@
     <ClCompile Include="..\..\src\client\gui\screens\JavaFurnaceScreen.cpp">
       <Filter>Source Files\client\gui\screens</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaStatsScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\entity\monster\Enderman.cpp">
+      <Filter>Source Files\world\entity\monster</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\entity\animal\Wolf.cpp">
+      <Filter>Source Files\world\entity\animal</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\entity\animal\Squid.cpp">
+      <Filter>Source Files\world\entity\animal</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\entity\animal\Villager.cpp">
+      <Filter>Source Files\world\entity\animal</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\entity\item\ExperienceOrb.cpp">
+      <Filter>Source Files\world\entity\item</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\level\tile\RedstoneTiles.cpp">
+      <Filter>Source Files\world\level\tile</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\gui\screens\JavaTradeScreen.cpp">
+      <Filter>Source Files\client\gui\screens</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\world\item\SpawnEggItem.cpp">
+      <Filter>Source Files\world\item</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\client\gui\screens\JavaChestScreen.cpp">
       <Filter>Source Files\client\gui\screens</Filter>
     </ClCompile>

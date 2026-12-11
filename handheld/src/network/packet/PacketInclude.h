@@ -55,5 +55,7 @@
 #include "ChangeDimensionPacket.h"
 #include "PlayerExhaustionPacket.h"
 #include "AchievementsPacket.h"
+#include "WeatherPacket.h"
+#include "ExperiencePacket.h"
 
 #endif /*NET_MINECRAFT_NETWORK_PACKET__PacketInclude_H__*/

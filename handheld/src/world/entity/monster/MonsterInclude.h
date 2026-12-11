@@ -8,5 +8,6 @@
 #include "Zombie.h"
 #include "PigZombie.h"
 #include "Blaze.h"
+#include "Enderman.h"
 #include "EnderDragon.h"
 #endif /*NET_MINECRAFT_WORLD_ENTITY_MONSTER__MonsterInclude_H__*/

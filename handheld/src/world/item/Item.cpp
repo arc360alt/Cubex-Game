@@ -3,6 +3,7 @@
 #include "../level/tile/Tile.h"
 #include "ItemInstance.h"
 #include "EnderpearlItem.h"
+#include "SpawnEggItem.h"
 #include "EnderEyeItem.h"
 
 const std::string Item::ICON_DESCRIPTION_PREFIX("item.");
@@ -15,6 +16,7 @@ Item::Tier const Item::Tier::STONE(1, 131, 4, 1);
 Item::Tier const Item::Tier::IRON(2, 250, 6, 2);
 Item::Tier const Item::Tier::EMERALD(3, 1561, 8, 3);
 Item::Tier const Item::Tier::GOLD(0, 32, 12, 0);
+Item::Tier const Item::Tier::NETHERITE(4, 2031, 9, 4);
 
 // Static Item Definitions
 Item* Item::shovel_iron = NULL;
@@ -26,6 +28,19 @@ Item* Item::bow = NULL;
 Item* Item::arrow = NULL;
 Item* Item::coal = NULL;
 Item* Item::emerald = NULL;
+Item* Item::emeraldGem = NULL;
+Item* Item::netheriteScrap = NULL;
+Item* Item::netheriteIngot = NULL;
+Item* Item::sword_netherite = NULL;
+Item* Item::shovel_netherite = NULL;
+Item* Item::pickAxe_netherite = NULL;
+Item* Item::hatchet_netherite = NULL;
+Item* Item::hoe_netherite = NULL;
+Item* Item::helmet_netherite = NULL;
+Item* Item::chestplate_netherite = NULL;
+Item* Item::leggings_netherite = NULL;
+Item* Item::boots_netherite = NULL;
+Item* Item::spawnEgg = NULL;
 Item* Item::ironIngot = NULL;
 Item* Item::goldIngot = NULL;
 Item* Item::sword_iron = NULL;
@@ -112,7 +127,7 @@ Item* Item::door_wood = NULL;
 Item* Item::door_iron = NULL;
 Item* Item::door_spruce = NULL;
 Item* Item::door_birch = NULL;
-//Item* Item::redStone = NULL;
+Item* Item::redStone = NULL;
 Item* Item::snowBall = NULL;
 
 //Item* Item::boat = NULL;
@@ -145,7 +160,7 @@ Item* Item::sugar = NULL;
 
 Item* Item::bed = NULL;
 
-//Item* Item::diode = NULL;
+Item* Item::diode = NULL;
 ShearsItem* Item::shears = NULL;
 Item* Item::beef_raw = NULL;
 Item* Item::beef_cooked = NULL;
@@ -264,7 +279,21 @@ void Item::initItems() {
 	Item::door_spruce = (new DoorItem(111, Tile::door_spruce))->setIcon(6, 6)->setCategory(ItemCategory::Structures)->setDescriptionId("doorSpruce");
 	// (7,7) is a matching birch-toned sprite added there for this door.
 	Item::door_birch = (new DoorItem(112, Tile::door_birch))->setIcon(7, 7)->setCategory(ItemCategory::Structures)->setDescriptionId("doorBirch");
-	//Item::redStone = (new RedStoneItem(75))->setIcon(8, 3)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("redstone");
+	// netherite: icons in free items.png slots (row 11 and 12)
+	Item::netheriteScrap  = (new Item(133))->setIcon(4, 11)->setCategory(ItemCategory::Decorations)->setDescriptionId("netheriteScrap");
+	Item::netheriteIngot  = (new Item(134))->setIcon(3, 11)->setCategory(ItemCategory::Decorations)->setDescriptionId("ingotNetherite");
+	Item::sword_netherite   = (new WeaponItem(135, Tier::NETHERITE))->setIcon(5, 12)->setCategory(ItemCategory::Tools)->setDescriptionId("swordNetherite");
+	Item::shovel_netherite  = (new ShovelItem(136, Tier::NETHERITE))->setIcon(6, 12)->setCategory(ItemCategory::Tools)->setDescriptionId("shovelNetherite");
+	Item::pickAxe_netherite = (new PickaxeItem(137, Tier::NETHERITE))->setIcon(7, 12)->setCategory(ItemCategory::Tools)->setDescriptionId("pickaxeNetherite");
+	Item::hatchet_netherite = (new HatchetItem(138, Tier::NETHERITE))->setIcon(8, 12)->setCategory(ItemCategory::Tools)->setDescriptionId("hatchetNetherite");
+	Item::hoe_netherite     = (new HoeItem(139, Tier::NETHERITE))->setIcon(9, 12)->setCategory(ItemCategory::Tools)->setDescriptionId("hoeNetherite");
+	Item::helmet_netherite     = (new ArmorItem(140, ArmorItem::NETHERITE, 5, ArmorItem::SLOT_HEAD))->setIcon(10, 12)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("helmetNetherite");
+	Item::chestplate_netherite = (new ArmorItem(141, ArmorItem::NETHERITE, 5, ArmorItem::SLOT_TORSO))->setIcon(11, 12)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("chestplateNetherite");
+	Item::leggings_netherite   = (new ArmorItem(142, ArmorItem::NETHERITE, 5, ArmorItem::SLOT_LEGS))->setIcon(1, 11)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("leggingsNetherite");
+	Item::boots_netherite      = (new ArmorItem(143, ArmorItem::NETHERITE, 5, ArmorItem::SLOT_FEET))->setIcon(2, 11)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("bootsNetherite");
+	Item::spawnEgg = (new SpawnEggItem(127))->setCategory(-1)->setDescriptionId("monsterPlacer");
+	Item::emeraldGem = (new Item(132))->setIcon(10, 11)->setCategory(ItemCategory::Decorations)->setDescriptionId("emeraldGem");
+	Item::redStone = (new TilePlanterItem(75, Tile::redStoneDust))->setIcon(8, 3)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("redstone");
 	Item::snowBall = (new SnowballItem(76))->setIcon(14, 0)->setCategory(ItemCategory::Decorations)->setDescriptionId("snowball");
 	//Item::boat = (new BoatItem(77))->setIcon(8, 8)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("boat");
 	Item::leather = (new Item(78))->setIcon(7, 6)->setCategory(ItemCategory::Tools)->setDescriptionId("leather");
@@ -289,7 +318,7 @@ void Item::initItems() {
 	Item::sugar = (new Item(97))->setIcon(13, 0)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("sugar")->handEquipped();
 	//Item::cake = (new TilePlanterItem(98, Tile::cake))->setMaxStackSize(1)->setIcon(13, 1)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("cake");
 	Item::bed = (new BedItem(99))->setMaxStackSize(1)->setIcon(13, 2)->setCategory(ItemCategory::Structures)->setDescriptionId("bed");
-	//Item::diode = (new TilePlanterItem(100, Tile::diode_off))->setIcon(6, 5)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("diode");
+	Item::diode = (new TilePlanterItem(100, Tile::diode_off))->setIcon(6, 5)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("diode");
 	Item::shears = (ShearsItem*)(new ShearsItem(103))->setIcon(13, 5)->setCategory(ItemCategory::Tools)->setDescriptionId("shears");
 	Item::melon = (new FoodItem(104, 2, false, 0.3f))->setIcon(13, 6)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("melon");
 	Item::seeds_melon = (new SeedItem(106, Tile::melonStem->id, Tile::farmland->id))->setIcon(14, 3)->setCategory(ItemCategory::FoodArmor)->setDescriptionId("seedsMelon");

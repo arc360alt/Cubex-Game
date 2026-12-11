@@ -12,6 +12,7 @@
 #include "../../Minecraft.h"
 #include "../../renderer/gles.h"
 #include <string>
+#include <cstdio>
 
 class JavaScreen : public Screen
 {
@@ -59,6 +60,14 @@ protected:
 		fill(x, top, x + 6, bottom, 0xff000000);
 		fill(x, thumbY, x + 6, thumbY + thumbH, 0xff808080);
 		fill(x, thumbY, x + 5, thumbY + thumbH - 1, 0xffc0c0c0);
+	}
+
+	// "3/16" in grey, right-aligned to x (Java: left of the ping bars)
+	void renderPlayerCount(Font* font, int x, int y, int players, int maxPlayers) {
+		if (players < 0 || maxPlayers <= 0) return;
+		char buf[24];
+		sprintf(buf, "%d/%d", players, maxPlayers);
+		font->draw(buf, (float)(x - font->width(buf)), (float)y, DARK_GRAY);
 	}
 
 	// A 2-bar..5-bar signal icon for a ping (ms), or a red cross when offline

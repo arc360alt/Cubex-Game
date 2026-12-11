@@ -79,6 +79,9 @@ public:
 	PlayerData playerData;
 	int playerDataVersion;
 	std::string levelName;
+	// Weather (the overworld's): ticks until it changes, and what it is
+	int rainTime, thunderTime;
+	bool raining, thundering;
 private:
 	long seed;
 	int xSpawn;

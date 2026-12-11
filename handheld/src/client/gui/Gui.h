@@ -57,6 +57,8 @@ public:
 	void renderBubbles();
 	void renderHearts();
 	void renderHunger();
+	void renderExperience();
+	void hudArea(int& left, int& right, int& rowY);
 	void renderDebugInfo();
 	void renderBossBar();
 
@@ -91,10 +93,17 @@ public:
 	static float InvGuiScale;
 	static float GuiScale;
 
+	int chatScroll;   // lines scrolled back while chatting (the mouse wheel)
+	GuiMessageList guiMessages;
+	// The "Achievement get!" pop-up in the top right (PC)
+	void showAchievementToast(int index);
+	void renderToast();
+	int toastIndex;
+	int toastTime;   // ticks left
+
 private:
 	int MAX_MESSAGE_WIDTH;
 	//ItemRenderer itemRenderer;
-	GuiMessageList guiMessages;
 	Random random;
 
 	Minecraft* minecraft;

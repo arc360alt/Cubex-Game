@@ -1,12 +1,13 @@
 #include "JavaPauseScreen.h"
 #include "JavaOptionsScreen.h"
 #include "JavaAchievementsScreen.h"
+#include "JavaStatsScreen.h"
 #include "../../../network/RakNetInstance.h"
 #include "../../../network/ServerSideNetworkHandler.h"
 #include "../../../util/Mth.h"
 
 JavaPauseScreen::JavaPauseScreen()
-:	bBack(0), bAchievements(0), bOptions(0), bSide(0), bQuit(0)
+:	bBack(0), bAchievements(0), bStats(0), bOptions(0), bSide(0), bQuit(0)
 {
 }
 
@@ -14,6 +15,7 @@ JavaPauseScreen::~JavaPauseScreen()
 {
 	delete bBack;
 	delete bAchievements;
+	delete bStats;
 	delete bOptions;
 	delete bSide;
 	delete bQuit;
@@ -33,12 +35,14 @@ void JavaPauseScreen::init()
 {
 	bBack    = new Button(1, "Back to Game");
 	bAchievements = new Button(5, "Achievements");
+	bStats   = new Button(6, "Statistics");
 	bOptions = new Button(2, "Options...");
 	bSide    = new Button(3, "Open to LAN");
 	bQuit    = new Button(4, isGuest() ? "Disconnect" : "Save and Quit to Title");
 
 	buttons.push_back(bBack);
 	buttons.push_back(bAchievements);
+	buttons.push_back(bStats);
 	buttons.push_back(bOptions);
 	buttons.push_back(bSide);
 	buttons.push_back(bQuit);
@@ -81,7 +85,8 @@ void JavaPauseScreen::setupPositions()
 	if (y + total > height - 8) y = Mth::Max(28, height - 8 - total);
 
 	bBack->x = left;               bBack->y = y;                 bBack->width = bw;      bBack->height = 20;
-	bAchievements->x = left;       bAchievements->y = y + step;  bAchievements->width = bw; bAchievements->height = 20;
+	bAchievements->x = left;       bAchievements->y = y + step;  bAchievements->width = half; bAchievements->height = 20;
+	bStats->x = left + bw - half;  bStats->y = y + step;         bStats->width = half;   bStats->height = 20;
 	bOptions->x = left;            bOptions->y = y + step * 2;   bOptions->width = half; bOptions->height = 20;
 	bSide->x = left + bw - half;   bSide->y = y + step * 2;      bSide->width = half;    bSide->height = 20;
 	bQuit->x = left;               bQuit->y = y + step * 3 + (small ? 4 : 24); bQuit->width = bw; bQuit->height = 20;
@@ -101,6 +106,8 @@ void JavaPauseScreen::buttonClicked(Button* button)
 		minecraft->setScreen(NULL);
 	} else if (button == bAchievements) {
 		minecraft->setScreen(new JavaAchievementsScreen());
+	} else if (button == bStats) {
+		minecraft->setScreen(new JavaStatsScreen());
 	} else if (button == bOptions) {
 		minecraft->setScreen(createOptionsScreen());   // (comes back here when closed)
 	} else if (button == bSide) {
@@ -113,6 +120,33 @@ void JavaPauseScreen::buttonClicked(Button* button)
 		}
 	} else if (button == bQuit) {
 		bQuit->active = false;
+		JavaSavingScreen::leave(minecraft);
+	}
+}
+
+void JavaSavingScreen::leave(Minecraft* mc)
+{
+	const bool guest = mc->raknetInstance && !mc->raknetInstance->isServer();
+	if (guest || !mc->level) mc->leaveGame();
+	else mc->setScreen(new JavaSavingScreen());
+}
+
+void JavaSavingScreen::render(int xm, int ym, float a)
+{
+	// the world/HUD pass can leave texturing or blending off, which drew the
+	// dirt as a flat grey quad
+	glEnable2(GL_TEXTURE_2D);
+	glDisable2(GL_BLEND);
+	glDisable2(GL_DEPTH_TEST);
+	renderDirtBackground(0);
+	drawCenteredString(minecraft->font, "Saving level...", width / 2, height / 2 - 4, WHITE);
+	++rendered;
+}
+
+void JavaSavingScreen::tick()
+{
+	if (rendered >= 2) {
+		rendered = -1000;
 		minecraft->leaveGame();
 	}
 }

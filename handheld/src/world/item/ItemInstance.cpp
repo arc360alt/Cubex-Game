@@ -202,6 +202,10 @@ ItemInstance* ItemInstance::setDescriptionId(const std::string& id) {
 }
 
 std::string ItemInstance::getName() const {
+	if (Item* item = getItem()) {
+		const std::string name = item->getNameOverride(this);
+		if (!name.empty()) return name;
+	}
 	return I18n::get(getDescriptionId() + ".name");
 }
 

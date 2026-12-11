@@ -25,6 +25,7 @@
 #include "../../SharedConstants.h"
 #include "../../world/level/dimension/Dimension.h"
 #include "../../world/entity/monster/EnderDragon.h"
+#include "../../world/achievement/Achievements.h"
 
 float Gui::InvGuiScale = 1.0f / 3.0f;
 float Gui::GuiScale = 1.0f / Gui::InvGuiScale;
@@ -47,6 +48,9 @@ Gui::Gui(Minecraft* minecraft)
 	_currentDropTicks(-1),
 	_currentDropSlot(-1),
 	MAX_MESSAGE_WIDTH(240),
+	chatScroll(0),
+	toastIndex(-1),
+	toastTime(0),
 	itemNameOverlayTime(2),
 	_feedbackRadius(0),
 	_feedbackRadiusInner(0)
@@ -82,6 +86,7 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse) {
 	}
 
 	renderBossBar();
+	renderToast();
 
 	// F1: hide the HUD (but keep the debug overlay)
 	if (minecraft->options.hideGui) {
@@ -119,6 +124,10 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse) {
 		// Hunger uses blit() directly so must be outside beginOverride
 		minecraft->textures->loadAndBindTexture("gui/icons.png");
 		renderHunger();
+		glDisable2(GL_DEPTH_TEST);
+		renderExperience();
+		glEnable2(GL_DEPTH_TEST);
+		glColor4f2(1, 1, 1, 1);
 	}
 
 	if(minecraft->player->getSleepTimer() > 0) {
@@ -270,6 +279,7 @@ void Gui::handleKeyPressed(int key)
 }
 
 void Gui::tick() {
+	if (toastTime > 0) --toastTime;
 	if (overlayMessageTime > 0) overlayMessageTime--;
 	tickCount++;
 	if(itemNameOverlayTime < 2)
@@ -652,6 +662,54 @@ void Gui::renderProgressIndicator( const bool isTouchInterface, const int screen
 	}
 }
 
+// PC: the hearts, armour, hunger and air sit over the hotbar, as in Java
+// (hearts and armour on the left, hunger and air on the right, the
+// experience bar between them and the hotbar). Phones keep them up top.
+static bool javaHud()
+{
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	return true;
+#else
+	return false;
+#endif
+}
+
+void Gui::hudArea(int& left, int& right, int& rowY) {
+	int xBase, yBase;
+	getSlotPos(0, xBase, yBase);
+	left = xBase;
+	right = xBase + getNumSlots() * 20 + 2;
+	rowY = yBase - 17;   // (the experience bar's under it)
+}
+
+// The experience bar over the hotbar, and the level over that (PC)
+void Gui::renderExperience() {
+	if (!javaHud()) return;
+	Player* p = minecraft->player;
+	int left, right, rowY;
+	hudArea(left, right, rowY);
+	const int y = rowY + 10;
+	const int w = right - left;
+	fill(left, y, right, y + 5, 0xff000000);
+	fill(left + 1, y + 1, right - 1, y + 4, 0xff2a3a10);
+	const int filled = (int)((w - 2) * p->experienceProgress);
+	if (filled > 0) {
+		fill(left + 1, y + 1, left + 1 + filled, y + 4, 0xff7ee020);
+		fill(left + 1, y + 1, left + 1 + filled, y + 2, 0xffb8ff60);
+	}
+	if (p->experienceLevel > 0) {
+		char buf[16];
+		sprintf(buf, "%d", p->experienceLevel);
+		Font* font = minecraft->font;
+		const int tx = (left + right) / 2 - font->width(buf) / 2, ty = y - 8;
+		font->draw(buf, (float)tx + 1, (float)ty, 0xff000000);
+		font->draw(buf, (float)tx - 1, (float)ty, 0xff000000);
+		font->draw(buf, (float)tx, (float)ty + 1, 0xff000000);
+		font->draw(buf, (float)tx, (float)ty - 1, 0xff000000);
+		font->draw(buf, (float)tx, (float)ty, 0xff80ff20);
+	}
+}
+
 void Gui::renderHearts() {
 	bool blink = (minecraft->player->invulnerableTime / 3) % 2 == 1;
 	if (minecraft->player->invulnerableTime < 10) blink = false;
@@ -660,14 +718,22 @@ void Gui::renderHearts() {
 	random.setSeed(tickCount * 312871);
 
 	int xx = 2;//screenWidth / 2 - getNumSlots() * 10;
+	int rowY = 2, armorX = xx + 80 + 4, armorY = 2;
+	if (javaHud()) {
+		int right;
+		hudArea(xx, right, rowY);
+		armorX = xx;
+		armorY = rowY - 10;
+	}
 
 	int armor = minecraft->player->getArmorValue();
 	for (int i = 0; i < Player::MAX_HEALTH / 2; i++) {
-		int yo = 2;
+		int yo = rowY;
 		int ip2 = i + i + 1;
 
 		if (armor > 0) {
-		    int xo = xx + 80 + i * 8 + 4;
+		    int xo = armorX + i * 8;
+		    int yo = armorY;
 		    if (ip2 < armor) blit(xo, yo, 16 + 2 * 9, 9 * 1, 9, 9);
 		    else if (ip2 == armor) blit(xo, yo, 16 + 4 * 9, 9 * 1, 9, 9);
 		    else if (ip2 > armor) blit(xo, yo, 16 + 0 * 9, 9 * 1, 9, 9);
@@ -692,10 +758,12 @@ void Gui::renderHearts() {
 void Gui::renderBubbles() {
 	if (minecraft->player->isUnderLiquid(Material::water)) {
 		int yo = 12;
+		int left = 0, right = 0, rowY = 0;
+		if (javaHud()) { hudArea(left, right, rowY); yo = rowY - 10; }
 		int count = (int) std::ceil((minecraft->player->airSupply - 2) * 10.0f / Player::TOTAL_AIR_SUPPLY);
 		int extra = (int) std::ceil((minecraft->player->airSupply) * 10.0f / Player::TOTAL_AIR_SUPPLY) - count;
 		for (int i = 0; i < count + extra; i++) {
-			int xo =  i * 8 + 2;
+			int xo = javaHud() ? right - (i + 1) * 8 - 1 : i * 8 + 2;
 			if (i < count) blit(xo, yo, 16, 9 * 2, 9, 9);
 			else blit(xo, yo, 16 + 9, 9 * 2, 9, 9);
 		}
@@ -713,10 +781,16 @@ void Gui::renderHunger() {
     // (same row as the hearts)
     // Right-anchor: start from right edge of screen area, go left
     int rightEdge = screenWidth - 2;
+    int rowY = 2;
+    if (javaHud()) {
+        int left;
+        hudArea(left, rightEdge, rowY);
+        rightEdge -= 1;
+    }
 
     for (int i = 0; i < 10; i++) {
         int xo = rightEdge - (i + 1) * 8;
-        int yo = 2;
+        int yo = rowY;
         if (shake && tickCount % (hunger * 3 + 1) == 0)
             yo += random.nextInt(3) - 1;
 
@@ -743,6 +817,42 @@ void Gui::onLevelGenerated() {
 
 // The ender dragon's health, under the version line, while you're in the End
 // within 400 blocks of it.
+void Gui::showAchievementToast(int index) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	if (index < 0 || index >= (int)Achievements::all().size()) return;
+	toastIndex = index;
+	toastTime = 100;
+#endif
+}
+
+// Slides in from the top right, stays, slides back out
+void Gui::renderToast() {
+	if (toastTime <= 0 || toastIndex < 0) return;
+	const Achievement& ac = Achievements::all()[toastIndex];
+	Font* font = minecraft->font;
+	const int sw = (int)(minecraft->width * InvGuiScale);
+	const int w = 160, h = 32;
+	const int age = 100 - toastTime;
+	int slide = 0;
+	if (age < 10) slide = (10 - age) * (h + 2) / 10;
+	else if (toastTime < 10) slide = (10 - toastTime) * (h + 2) / 10;
+	const int x = sw - w, y = -slide;
+	glDisable2(GL_DEPTH_TEST);
+	fill(x, y, x + w, y + h, 0xff202020);
+	fill(x, y + h - 1, x + w, y + h, 0xff555555);
+	fill(x, y, x + 1, y + h, 0xff555555);
+	Tesselator& t = Tesselator::instance;
+	t.beginOverride();
+	font->draw("Achievement get!", x + 30, y + 7, 0xffffff00);
+	font->draw(ac.name, x + 30, y + 18, 0xffffffff);
+	t.endOverrideAndDraw();
+	ItemInstance icon(ac.iconId, 1, ac.iconAux);
+	glColor4f2(1, 1, 1, 1);
+	ItemRenderer::renderGuiItem(font, minecraft->textures, &icon, (float)(x + 8), (float)(y + 8), true);
+	glEnable2(GL_DEPTH_TEST);
+	glColor4f2(1, 1, 1, 1);
+}
+
 void Gui::renderBossBar() {
 	Level* level = minecraft->level;
 	Player* player = minecraft->player;
@@ -862,6 +972,8 @@ void Gui::renderOnSelectItemNameText( const int screenWidth, Font* font, int ySl
 		if(item != NULL) {
 			float x = float(screenWidth / 2 - font->width(item->getName()) / 2);
 			float y = float(ySlot - 22);
+			// (over the hearts and armour, when they're by the hotbar)
+			if (javaHud() && minecraft->gameMode->canHurtPlayer()) y = float(ySlot - 44);
 			int alpha = 255;
 			if(itemNameOverlayTime > 0.75) {
 				float time = 0.25f - (itemNameOverlayTime - 0.75f);
@@ -893,6 +1005,8 @@ void Gui::renderChatMessages( const int screenHeight, unsigned int max, bool isC
 	// wrap (at spaces where they can) onto the lines above.
 	const int screenW = (int)(minecraft->width * InvGuiScale);
 	const int wrapW = Mth::Max(40, Mth::Min(320, screenW - 8));
+	// (scrolled back: the newest lines are skipped)
+	int skip = isChatting ? chatScroll : 0;
 	unsigned int line = 0;   // lines drawn so far, from the bottom
 	for (unsigned int i = 0; i < guiMessages.size() && line < max; i++) {
 		if (guiMessages.at(i).ticks < 20 * 10 || isChatting) {
@@ -923,6 +1037,7 @@ void Gui::renderChatMessages( const int screenHeight, unsigned int max, bool isC
 				const float x = 2;
 				// (the message's last line lowest)
 				for (int l = (int)lines.size() - 1; l >= 0 && line < max; --l, ++line) {
+					if (skip > 0) { --skip; --line; continue; }
 					const float y = (float)(baseY - (int)line * 9);
 					this->fill(x, y - 1, x + wrapW + 4, y + 8, (alpha / 2) << 24);
 					glEnable(GL_BLEND);

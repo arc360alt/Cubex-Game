@@ -24,6 +24,7 @@
 #include "../server/ServerPlayer.h"
 #include "../world/entity/item/FallingTile.h"
 #include "../world/entity/item/ItemEntity.h"
+#include "../world/entity/item/ExperienceOrb.h"
 #include "../world/item/Item.h"
 #include "../world/item/ItemInstance.h"
 #include "../locale/I18n.h"
@@ -369,7 +370,7 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 	const bool playerIsOperator = isOperator(player);
 
 	if (command == "help") {
-		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /tp, /setspawn, /gamemode, /find <structure>, /give <player> <item> [amount]");
+		player->displayClientMessage("Commands: /help, /list, /op, /deop, /say, /time set, /weather, /tp, /setspawn, /gamemode, /find <structure>, /give <player> <item> [amount]");
 		return true;
 	}
 
@@ -418,6 +419,23 @@ bool ServerSideNetworkHandler::handleChatCommand(Player* player, const std::stri
 			return true;
 		}
 		broadcastChatMessage("[Server] " + message.substr(message.find(' ') + 1));
+		return true;
+	}
+
+	if (command == "weather") {
+		const std::string what = args.size() >= 2 ? lowerString(args[1]) : "";
+		int seconds = 0;
+		if ((what != "clear" && what != "rain" && what != "thunder")
+			|| (args.size() >= 3 && (!parseIntValue(args[2], seconds) || seconds < 0))) {
+			player->displayClientMessage("Usage: /weather <clear|rain|thunder> [seconds]");
+			return true;
+		}
+		std::vector<Level*> levels = allLevels();
+		for (unsigned int l = 0; l < levels.size(); ++l)
+			if (levels[l]->hasWeather())
+				levels[l]->setWeather(what != "clear", what == "thunder", seconds * 20);
+		broadcastChatMessage(what == "clear" ? "[Server] Changing to clear weather"
+			: what == "rain" ? "[Server] Changing to rainy weather" : "[Server] Changing to rain and thunder");
 		return true;
 	}
 
@@ -895,10 +913,15 @@ void ServerSideNetworkHandler::onReady_ClientGeneration(const RakNet::RakNetGUID
 	}
 	// and their achievements, for their achievements screen
 	{
-		AchievementsPacket achPacket(newPlayer->achievements);
+		AchievementsPacket achPacket(newPlayer->achievements, newPlayer->stats);
 		bitStream.Reset();
 		achPacket.write(&bitStream);
 		rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, source, false);
+	}
+	sendWeatherTo(source);
+	{
+		ExperiencePacket xp(newPlayer->experienceLevel, newPlayer->experienceProgress, newPlayer->totalExperience);
+		raknetInstance->send(source, xp);
 	}
 
 	// Send all Entities to the new player
@@ -1061,6 +1084,8 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, RemoveBl
 
 		oldTile->destroy(level, x, y, z, data);
 		player->causeFoodExhaustion(0.005f);
+		++player->stats[PlayerStats::BLOCKS_MINED];
+		if (minecraft->gameMode->isSurvivalType()) ExperienceOrb::dropOreExperience(level, oldId, x, y, z);
 	}
 }
 
@@ -1799,6 +1824,7 @@ void ServerSideNetworkHandler::transferPlayer(Player* player, int dimension, Tra
 	RakNet::BitStream bitStream;
 	ChangeDimensionPacket(dimension, x, y, z, yRot, player->xRot).write(&bitStream);
 	rakPeer->Send(&bitStream, HIGH_PRIORITY, RELIABLE_ORDERED, 0, player->owner, false);
+	if (player != minecraft->player) sendWeatherTo(player->owner);
 
 	{
 		NetScope scope(scopeOf(to));
@@ -1961,4 +1987,31 @@ void ServerSideNetworkHandler::checkAccountSessions()
 		}
 	}
 #endif
+}
+
+// A client asking for its achievements and statistics, or telling us it
+// opened its inventory (the one achievement only it can see)
+void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet)
+{
+	Player* player = getPlayer(source);
+	if (!player) return;
+	if (packet->bits == Achievements::REQUEST) {
+		AchievementsPacket reply(player->achievements, player->stats);
+		raknetInstance->send(source, reply);
+	} else if (packet->bits == (uint64_t)Achievements::indexOf(Achievements::CLIENT_ACHIEVEMENT)) {
+		Achievements::award(player, (int)packet->bits);
+	}
+}
+
+// The overworld's weather, to one player (on joining, on changing dimension)
+void ServerSideNetworkHandler::sendWeatherTo(const RakNet::RakNetGUID& guid)
+{
+	std::vector<Level*> levels = allLevels();
+	for (unsigned int l = 0; l < levels.size(); ++l) {
+		if (!levels[l]->hasWeather()) continue;
+		LevelData* d = levels[l]->getLevelData();
+		WeatherPacket packet(d->raining, d->thundering);
+		raknetInstance->send(guid, packet);
+		return;
+	}
 }

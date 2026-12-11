@@ -26,6 +26,9 @@
 #include "ArrowRenderer.h"
 #include "PaintingRenderer.h"
 #include "../../model/BlazeModel.h"
+#include "EndermanRenderer.h"
+#include "WolfRenderer.h"
+#include "ExperienceOrbRenderer.h"
 #include "DragonRenderer.h"
 
 
@@ -58,6 +61,11 @@ EntityRenderDispatcher::EntityRenderDispatcher()
 	assign( ER_SNOWBALL_RENDERER,   new ItemSpriteRenderer(Item::snowBall->getIcon(0)));
 	assign( ER_PAINTING_RENDERER,   new PaintingRenderer());
 	assign( ER_BLAZE_RENDERER,      new MobRenderer(new BlazeModel(), 0.5f));
+	assign( ER_ENDERMAN_RENDERER,   new EndermanRenderer());
+	assign( ER_WOLF_RENDERER,       new WolfRenderer());
+	assign( ER_SQUID_RENDERER,      new SquidRenderer());
+	assign( ER_VILLAGER_RENDERER,   new VillagerRenderer());
+	assign( ER_XPORB_RENDERER,      new ExperienceOrbRenderer());
 	assign( ER_ENDERDRAGON_RENDERER, new DragonRenderer());
 	assign( ER_SMALLFIREBALL_RENDERER, new ItemSpriteRenderer(4 + 12 * 16));
 	assign( ER_ENDERPEARL_RENDERER, new ItemSpriteRenderer(Item::enderPearl->getIcon(0)));

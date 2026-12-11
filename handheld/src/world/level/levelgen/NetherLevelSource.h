@@ -229,6 +229,8 @@ private:
 		// ore veins in the netherrack
 		placeVeins(rnd, blocks, Tile::goldOre->id, 8 + rnd.nextInt(6), 4, 6);
 		placeVeins(rnd, blocks, Tile::quartzOre->id, 10 + rnd.nextInt(6), 3, 8);
+		// ancient debris: a little rarer than diamonds
+		if (rnd.nextInt(4) != 0) placeVeins(rnd, blocks, Tile::ancientDebris->id, 1, 2, 3);
 	}
 
 	static void placeVeins(Random& rnd, unsigned char* blocks, int ore, int veins, int minSize, int sizeRange) {

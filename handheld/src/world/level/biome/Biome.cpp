@@ -42,12 +42,12 @@ Biome::Biome()
     _enemies.insert(_enemies.end(), MobSpawnerData(MobTypes::Skeleton, 6, 1, 3));
     _enemies.insert(_enemies.end(), MobSpawnerData(MobTypes::Creeper, 4, 1, 1));
     //_enemies.insert(_enemies.end(), MobSpawnerData(Slime.class, 10, 4, 4));
-    //_enemies.insert(_enemies.end(), MobSpawnerData(EnderMan.class, 1, 1, 4));
+    _enemies.insert(_enemies.end(), MobSpawnerData(MobTypes::Enderman, 2, 1, 2));
 
     // wolves are added to forests and taigas
     // _friendlies.insert(_friendlies.end(), new MobSpawnerData(Wolf.class, 2));
 
-    //_waterFriendlies.insert(_waterFriendlies.end(), (new MobSpawnerData(Squid.class, 10, 4, 4));
+    _waterFriendlies.insert(_waterFriendlies.end(), MobSpawnerData(MobTypes::Squid, 10, 4, 4));
 
 	//
 	// Sum up the weights

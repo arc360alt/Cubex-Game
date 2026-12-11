@@ -49,6 +49,7 @@ FurnaceRecipes::FurnaceRecipes()
 	addFurnaceRecipe(Tile::mushroom2->id, ItemInstance(Item::dye_powder, 1, DyePowderItem::RED));
 	addFurnaceRecipe(Tile::treeTrunk->id,   ItemInstance(Item::coal, 1, CoalItem::CHAR_COAL));
 	addFurnaceRecipe(Tile::netherrack->id,  ItemInstance(Item::netherbrick));
+	addFurnaceRecipe(Tile::ancientDebris->id, ItemInstance(Item::netheriteScrap));
 	/*
 		// special silk touch related recipes:
 		addFurnaceRecipe(Tile::coalOre->id, ItemInstance(Item::coal));

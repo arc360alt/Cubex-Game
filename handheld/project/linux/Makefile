@@ -152,6 +152,15 @@ GAME_SOURCES := \
 	$(SRCDIR)/client/gui/screens/JavaInventoryScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaPauseScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaFurnaceScreen.cpp \
+	$(SRCDIR)/client/gui/screens/JavaStatsScreen.cpp \
+	$(SRCDIR)/world/entity/monster/Enderman.cpp \
+	$(SRCDIR)/world/entity/animal/Wolf.cpp \
+	$(SRCDIR)/world/entity/animal/Squid.cpp \
+	$(SRCDIR)/world/entity/animal/Villager.cpp \
+	$(SRCDIR)/world/entity/item/ExperienceOrb.cpp \
+	$(SRCDIR)/world/level/tile/RedstoneTiles.cpp \
+	$(SRCDIR)/client/gui/screens/JavaTradeScreen.cpp \
+	$(SRCDIR)/world/item/SpawnEggItem.cpp \
 	$(SRCDIR)/client/gui/screens/JavaChestScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaAchievementsScreen.cpp \
 	$(SRCDIR)/client/gui/screens/JavaCreativeScreen.cpp \

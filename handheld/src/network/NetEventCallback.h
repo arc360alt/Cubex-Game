@@ -55,6 +55,8 @@ class SetPlayerSkinPacket;
 class ChangeDimensionPacket;
 class PlayerExhaustionPacket;
 class AchievementsPacket;
+class WeatherPacket;
+class ExperiencePacket;
 class Minecraft;
 class Level;
 
@@ -129,6 +131,8 @@ public:
 	virtual void handle(const RakNet::RakNetGUID& source, ChangeDimensionPacket* packet) {}
 	virtual void handle(const RakNet::RakNetGUID& source, PlayerExhaustionPacket* packet) {}
 	virtual void handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet) {}
+	virtual void handle(const RakNet::RakNetGUID& source, WeatherPacket* packet) {}
+	virtual void handle(const RakNet::RakNetGUID& source, ExperiencePacket* packet) {}
 
 	// The dimension a packet from `source` acts in (see NetScope): what it
 	// broadcasts while being handled only reaches players there.

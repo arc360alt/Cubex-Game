@@ -194,7 +194,13 @@ public:
 	bool shouldSave() { return true; }
 
 	// nothing spawns in the End but the dragon
-	Biome::MobList getMobsAt(const MobCategory& mobCategory, int x, int y, int z) { return Biome::MobList(); }
+	// endermen live here
+	Biome::MobList getMobsAt(const MobCategory& mobCategory, int x, int y, int z) {
+		Biome::MobList list;
+		if (&mobCategory == &MobCategory::monster)
+			list.push_back(Biome::MobSpawnerData(MobTypes::Enderman, 10, 4, 4));
+		return list;
+	}
 
 	std::string gatherStats() { return "EndLevelSource"; }
 

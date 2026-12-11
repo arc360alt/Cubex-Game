@@ -127,6 +127,8 @@ protected:
 	virtual bool removeWhenFarAway();
 
 	virtual int getDeathLoot();
+	// Experience it drops when a player kills it
+	virtual int getExperienceReward();
     virtual void dropDeathLoot();
 
     virtual bool isImmobile();

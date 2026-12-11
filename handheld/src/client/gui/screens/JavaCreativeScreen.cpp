@@ -1,4 +1,5 @@
 #include "JavaCreativeScreen.h"
+#include "../../../world/item/SpawnEggItem.h"
 #include "../Font.h"
 #include "../Gui.h"
 #include "../../Minecraft.h"
@@ -105,6 +106,9 @@ void JavaCreativeScreen::buildCatalog()
 	}
 	for (int d = 0; d < 16; ++d)
 		items.push_back(ItemInstance(Item::dye_powder, 1, d));
+	// a spawn egg for every mob (Miscellaneous)
+	for (size_t e = 0; e < SpawnEggItem::eggTypes().size(); ++e)
+		items.push_back(ItemInstance(Item::spawnEgg, 1, SpawnEggItem::eggTypes()[e]));
 
 	for (size_t i = 0; i < items.size(); ++i) {
 		ItemInstance it = items[i];

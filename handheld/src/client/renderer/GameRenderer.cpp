@@ -15,6 +15,7 @@
 #include "../player/LocalPlayer.h"
 #include "../gui/Screen.h"
 #include "../../world/level/Level.h"
+#include <cmath>
 #include "../../world/entity/Mob.h"
 #include "../../world/level/chunk/ChunkCache.h"
 #include "../../world/level/material/Material.h"
@@ -384,6 +385,9 @@ void GameRenderer::renderLevel(float a) {
 				levelRenderer->renderHit(player, mc->hitResult, 0, NULL, a);
 			}
 		}
+
+		TIMER_POP_PUSH("weather");
+		renderWeather(a);
 
 		glDisable2(GL_FOG);
 //
@@ -1035,4 +1039,114 @@ void GameRenderer::prepareAndRenderClouds( LevelRenderer* levelRenderer, float a
 	glMatrixMode(GL_MODELVIEW);
 	TIMER_POP();
 	//}
+}
+
+// Rain (streaks) and snow (flakes) in the columns around the camera that are
+// open to the sky, and lightning bolts: drawn, not textured.
+static inline unsigned int weatherHash(int x, int z)
+{
+	unsigned int h = (unsigned int)(x * 73856093) ^ (unsigned int)(z * 19349663);
+	h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+	return h;
+}
+
+static void weatherQuads(Tesselator& t, float x, float y0, float y1, float z, float w)
+{
+	t.vertex(x - w, y0, z); t.vertex(x + w, y0, z); t.vertex(x + w, y1, z); t.vertex(x - w, y1, z);
+	t.vertex(x, y0, z - w); t.vertex(x, y0, z + w); t.vertex(x, y1, z + w); t.vertex(x, y1, z - w);
+}
+
+void GameRenderer::renderWeather(float a)
+{
+	Level* level = mc->level;
+	Mob* cam = mc->cameraTargetPlayer;
+	if (!level || !cam || !level->hasWeather()) return;
+	const float rain = level->getRainLevel(a);
+	if (rain <= 0 && level->bolts.empty()) return;
+
+	const float camX = cam->xOld + (cam->x - cam->xOld) * a;
+	const float camY = cam->yOld + (cam->y - cam->yOld) * a;
+	const float camZ = cam->zOld + (cam->z - cam->zOld) * a;
+	const int px = Mth::floor(camX), py = Mth::floor(camY), pz = Mth::floor(camZ);
+	const float time = (float)(level->getTime() % 24000) + a;
+
+	glDisable2(GL_TEXTURE_2D);
+	glEnable2(GL_BLEND);
+	glBlendFunc2(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDisable2(GL_CULL_FACE);
+	glDepthMask(GL_FALSE);
+	Tesselator& t = Tesselator::instance;
+
+	if (rain > 0) {
+		const int R = 9;
+		t.begin();
+		for (int dz = -R; dz <= R; ++dz)
+		for (int dx = -R; dx <= R; ++dx) {
+			const int d2 = dx * dx + dz * dz;
+			if (d2 > R * R) continue;
+			const int x = px + dx, z = pz + dz;
+			const int top = level->getHeightmap(x, z);
+			const float y0 = (float)Mth::Max(top, py - R);
+			const float y1 = (float)Mth::Max(top, py + R);
+			if (y1 <= y0) continue;
+			const unsigned int h = weatherHash(x, z);
+			const float fx = x + 0.15f + (h & 255) / 255.0f * 0.7f - camX;
+			const float fz = z + 0.15f + ((h >> 8) & 255) / 255.0f * 0.7f - camZ;
+			const float fade = rain * (1.0f - Mth::sqrt((float)d2) / (R + 1));
+			const float phase = ((h >> 16) & 255) / 255.0f;
+			if (level->isSnowyAt(x, z)) {
+				// flakes: slow, swaying
+				const float period = 2.0f;
+				t.color(1.0f, 1.0f, 1.0f, 0.85f * fade);
+				float yy = y1 - fmodf(time * 0.06f + phase * period, period);
+				for (; yy > y0; yy -= period) {
+					const float sway = Mth::sin(yy * 1.7f + time * 0.05f + phase * 6) * 0.25f;
+					weatherQuads(t, fx + sway, yy - camY, yy + 0.07f - camY, fz, 0.035f);
+				}
+			} else {
+				// streaks: fast
+				const float period = 2.6f, len = 0.8f;
+				t.color(0.55f, 0.62f, 0.85f, 0.45f * fade);
+				float yy = y1 - fmodf(time * 0.85f + phase * period, period);
+				for (; yy > y0; yy -= period) {
+					const float b = Mth::Max(yy - len, y0);
+					weatherQuads(t, fx, b - camY, yy - camY, fz, 0.02f);
+				}
+			}
+		}
+		t.draw();
+	}
+
+	if (!level->bolts.empty()) {
+		glBlendFunc2(GL_SRC_ALPHA, GL_ONE);
+		t.begin();
+		for (unsigned int i = 0; i < level->bolts.size(); ++i) {
+			const Level::Bolt& b = level->bolts[i];
+			if (b.life < 4 && ((b.life + b.seed) & 1)) continue;   // flickers out
+			Random r(b.seed);
+			float x = b.x, z = b.z;
+			for (float y = b.y + 120; y > b.y; y -= 6) {
+				const float nx = x + (r.nextFloat() - 0.5f) * 3.0f, nz = z + (r.nextFloat() - 0.5f) * 3.0f;
+				const float y0 = Mth::Max(y - 6, b.y);
+				const float ex = y0 <= b.y ? b.x : nx, ez = y0 <= b.y ? b.z : nz;
+				for (int glow = 0; glow < 2; ++glow) {
+					const float w = glow ? 0.45f : 0.12f;
+					t.color(0.85f, 0.88f, 1.0f, glow ? 0.25f : 0.9f);
+					t.vertex(x - w - camX, y - camY, z - camZ); t.vertex(x + w - camX, y - camY, z - camZ);
+					t.vertex(ex + w - camX, y0 - camY, ez - camZ); t.vertex(ex - w - camX, y0 - camY, ez - camZ);
+					t.vertex(x - camX, y - camY, z - w - camZ); t.vertex(x - camX, y - camY, z + w - camZ);
+					t.vertex(ex - camX, y0 - camY, ez + w - camZ); t.vertex(ex - camX, y0 - camY, ez - w - camZ);
+				}
+				x = ex; z = ez;
+			}
+		}
+		t.draw();
+		glBlendFunc2(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
+
+	glDepthMask(GL_TRUE);
+	glEnable2(GL_CULL_FACE);
+	glDisable2(GL_BLEND);
+	glEnable2(GL_TEXTURE_2D);
+	t.color(0xffffff);
 }

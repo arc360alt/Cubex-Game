@@ -29,9 +29,27 @@ private:
 
 	Button* bBack;
 	Button* bAchievements;
+	Button* bStats;
 	Button* bOptions;
 	Button* bSide;    // Open to LAN (host) / Copy Map (guest)
 	Button* bQuit;
+};
+
+// "Saving level...": shown for a frame, then the game's left (and the
+// world saved) on its next tick, so that's what's on screen while it saves.
+// A guest on someone else's world has nothing to save: it just disconnects.
+class JavaSavingScreen : public JavaScreen
+{
+public:
+	JavaSavingScreen() : rendered(0) {}
+	void render(int xm, int ym, float a);
+	void tick();
+	bool handleBackEvent(bool isDown) { return true; }
+	bool isInGameScreen() { return false; }
+	// Leave the game: through this screen on PC
+	static void leave(Minecraft* mc);
+private:
+	int rendered;
 };
 
 #endif /*NET_MINECRAFT_CLIENT_GUI_SCREENS__JavaPauseScreen_H__*/

@@ -323,6 +323,31 @@ public:
 	Dimension* dimension;
 	IRakNetInstance* raknetInstance;
 	Random random;
+
+	// Weather, the overworld's (Java's): the server decides when it rains and
+	// thunders (LevelData), clients are told (WeatherPacket). The levels fade
+	// in and out; snow falls instead of rain in cold biomes.
+	float oRainLevel, rainLevel, oThunderLevel, thunderLevel;
+	int lightningFlash;   // ticks left of the sky lit up by a strike
+	struct Bolt { float x, y, z; int life; int seed; };
+	std::vector<Bolt> bolts;   // lightning being drawn
+	bool hasWeather() const;
+	float getRainLevel(float a) const;
+	float getThunderLevel(float a) const;
+	bool isRaining() const;
+	bool isThundering() const;
+	bool isSnowyAt(int x, int z);
+	bool isRainingAt(int x, int y, int z);   // rain (not snow) falls on this spot
+	// Server: set the weather for this many ticks (0: a random while)
+	void setWeather(bool rain, bool thunder, int ticks);
+	// Client: what the server says
+	void setWeatherFromServer(bool rain, bool thunder);
+	// The flash, the bolt and the thunder (both sides)
+	void lightningEffect(float x, float y, float z);
+	// Server: a strike: fire, hurt what's near, tell everyone
+	void strikeLightning(int x, int y, int z);
+	void sendWeather();
+	void tickWeather();
 protected:
 	bool isFindingSpawn;
 

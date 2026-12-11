@@ -28,6 +28,7 @@
 #include "../../biome/BiomeSource.h"
 #include "../../tile/Tile.h"
 #include "../../tile/entity/ChestTileEntity.h"
+#include "../../../entity/animal/Villager.h"
 #include "../../../item/Item.h"
 #include "../../../item/ItemInstance.h"
 #include <cstring>
@@ -143,6 +144,34 @@ public:
 				if (v.roads[r].intersects(win)) writeRoad(v, v.roads[r], win);
 			for (size_t p = 0; p < v.pieces.size(); ++p)
 				if (v.pieces[p].box.intersects(win)) writePiece(v.pieces[p], win);
+		}
+	}
+
+	// Villagers for any village whose centre is in this window (once: when
+	// the window's made), a few for each building, around the centre.
+	void spawnVillagers(int wx0, int wz0) {
+		Box win = { wx0, wz0, wx0 + 15, wz0 + 15 };
+		std::vector<const Village*> vs;
+		collectVillages(win.x0, win.z0, win.x1, win.z1, vs);
+		for (size_t i = 0; i < vs.size(); ++i) {
+			const Village& v = *vs[i];
+			if (!win.contains(v.cx, v.cz)) continue;
+			int buildings = 0;
+			for (size_t p = 0; p < v.pieces.size(); ++p)
+				if (VILLAGE_PIECES[v.pieces[p].def].kind == 0) ++buildings;
+			Random rnd((long)(v.cx * 341873128712LL + v.cz * 132897987541LL));
+			const int count = std::min(2 + buildings / 2, 8);
+			for (int n = 0; n < count; ++n) {
+				const int x = v.cx + rnd.nextInt(9) - 4, z = v.cz + rnd.nextInt(9) - 4;
+				const int y = level->getTopSolidBlock(x, z);
+				if (y <= 0) continue;
+				Villager* villager = new Villager(level);
+				villager->setProfession(rnd.nextInt(Villager::NUM_PROFESSIONS));
+				villager->setHome(v.cx, y, v.cz);
+				villager->moveTo(x + 0.5f, (float)y, z + 0.5f, rnd.nextFloat() * 360, 0);
+				villager->health = villager->getMaxHealth();
+				level->addEntity(villager);
+			}
 		}
 	}
 

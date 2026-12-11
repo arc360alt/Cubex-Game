@@ -6,6 +6,7 @@
 #include "../../../util/Random.h"
 #include "../material/Material.h"
 #include "../Level.h"
+#include "../../item/Item.h"
 
 class Player;
 
@@ -56,8 +57,7 @@ public:
     }
 
     int getResource(int data, Random* random) {
-        //return Item.redStone.id;
-		return 0;
+		return Item::redStone ? Item::redStone->id : 0;
     }
 
     int getResourceCount(Random* random) {

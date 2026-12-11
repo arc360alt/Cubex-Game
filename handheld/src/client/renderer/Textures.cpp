@@ -5,6 +5,10 @@
 #include "../Options.h"
 #include "../../platform/time.h"
 #include "../../AppPlatform.h"
+#include "../../world/item/SpawnEggItem.h"
+#include <map>
+#include <vector>
+#include <cstdlib>
 
 /*static*/ int  Textures::textureChanges = 0;
 /*static*/ bool Textures::MIPMAP = false;
@@ -59,6 +63,79 @@ TextureId Textures::loadAndBindTexture( const std::string& resourceName )
 	return id;
 }
 
+// Spawn eggs: each egg's icon is gui/spawn_egg.png (left half the egg's
+// shading, right half its spots) coloured with the two main colours of that
+// mob's texture, painted into items.png's free slots as it loads.
+static void mainColours(const TextureData& tex, int& base, int& spots)
+{
+	base = 0x808080; spots = 0x404040;
+	if (!tex.data || tex.format != TEXF_UNCOMPRESSED_8888) return;
+	// count colours, 4 bits a channel; keep the sums to average each bucket
+	std::map<int, int> count;
+	std::map<int, long long> sumR, sumG, sumB;
+	for (int i = 0; i < tex.w * tex.h; ++i) {
+		const unsigned char* p = tex.data + i * 4;
+		if (p[3] < 128) continue;
+		const int key = (p[0] >> 4) << 8 | (p[1] >> 4) << 4 | (p[2] >> 4);
+		++count[key]; sumR[key] += p[0]; sumG[key] += p[1]; sumB[key] += p[2];
+	}
+	if (count.empty()) return;
+	int best = -1, bestN = 0;
+	for (std::map<int, int>::iterator it = count.begin(); it != count.end(); ++it)
+		if (it->second > bestN) { best = it->first; bestN = it->second; }
+	const int r0 = (int)(sumR[best] / bestN), g0 = (int)(sumG[best] / bestN), b0 = (int)(sumB[best] / bestN);
+	base = r0 << 16 | g0 << 8 | b0;
+	// the spots: the commonest colour that stands out from the first
+	int second = -1, secondN = 0;
+	for (std::map<int, int>::iterator it = count.begin(); it != count.end(); ++it) {
+		const int n = it->second, k = it->first;
+		const int r = (int)(sumR[k] / n), g = (int)(sumG[k] / n), b = (int)(sumB[k] / n);
+		const int d = std::abs(r - r0) + std::abs(g - g0) + std::abs(b - b0);
+		if (d > 90 && n > secondN) { second = k; secondN = n; }
+	}
+	if (second >= 0)
+		spots = (int)(sumR[second] / secondN) << 16 | (int)(sumG[second] / secondN) << 8 | (int)(sumB[second] / secondN);
+	else
+		spots = (r0 / 2) << 16 | (g0 / 2) << 8 | (b0 / 2);
+}
+
+static void paintSpawnEggs(AppPlatform* platform, TextureData& items)
+{
+	if (!items.data || items.format != TEXF_UNCOMPRESSED_8888 || items.w < 16) return;
+	TextureData egg = platform->loadTexture("gui/spawn_egg.png", true);
+	if (!egg.data) return;
+	const std::vector<int>& types = SpawnEggItem::eggTypes();
+	const int cell = items.w / 16;
+	for (size_t i = 0; i < types.size(); ++i) {
+		int base = 0xb0b0b0, spots = 0x606060;
+		if (i < SpawnEggItem::mobTextures.size() && !SpawnEggItem::mobTextures[i].empty()) {
+			TextureData mob = platform->loadTexture(SpawnEggItem::mobTextures[i], true);
+			mainColours(mob, base, spots);
+			if (mob.data && !mob.memoryHandledExternally) delete[] mob.data;
+		}
+		const int slot = SpawnEggItem::FIRST_ICON + (int)i;
+		const int ox = (slot % 16) * cell, oy = (slot / 16) * cell;
+		if (oy + cell > items.h) break;
+		for (int y = 0; y < cell; ++y)
+			for (int x = 0; x < cell; ++x) {
+				const int ex = x * 16 / cell, ey = y * (egg.h) / cell;
+				const unsigned char* e = egg.data + (ey * egg.w + ex) * 4;
+				const unsigned char* s = egg.data + (ey * egg.w + ex + egg.w / 2) * 4;
+				unsigned char* d = items.data + ((oy + y) * items.w + ox + x) * 4;
+				if (e[3] == 0) { d[0] = d[1] = d[2] = d[3] = 0; continue; }
+				int col = (s[3] > 0) ? spots : base;
+				const int shade = (s[3] > 0) ? s[0] : e[0];
+				d[0] = (unsigned char)(((col >> 16) & 255) * shade / 255);
+				d[1] = (unsigned char)(((col >> 8) & 255) * shade / 255);
+				d[2] = (unsigned char)((col & 255) * shade / 255);
+				d[3] = e[3];
+				// keep the egg's darker rim on the spots too
+				if (s[3] > 0 && e[0] < 160) { d[0] = d[0] * e[0] / 255; d[1] = d[1] * e[0] / 255; d[2] = d[2] * e[0] / 255; }
+			}
+	}
+	if (!egg.memoryHandledExternally) delete[] egg.data;
+}
+
 TextureId Textures::loadTexture( const std::string& resourceName, bool inTextureFolder )
 {
     TextureMap::iterator it = idMap.find(resourceName);
@@ -71,6 +148,8 @@ TextureId Textures::loadTexture( const std::string& resourceName, bool inTexture
         useTextureFolder = false;
 
 	TextureData texdata = platform->loadTexture(resourceName, useTextureFolder);
+	if (texdata.data && resourceName == "gui/items.png")
+		paintSpawnEggs(platform, texdata);
 	if (texdata.data)
 		return assignTexture(resourceName, texdata);
     else if (texdata.identifier != InvalidId) {

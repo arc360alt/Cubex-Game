@@ -1,6 +1,8 @@
 #include "Mob.h"
 #include "../achievement/Achievements.h"
 #include "player/Player.h"
+#include "projectile/Arrow.h"
+#include "item/ExperienceOrb.h"
 
 #include <cmath>
 
@@ -69,6 +71,9 @@ Mob::Mob(Level* level)
 	dmgSpill(0),
 	bypassArmor(false)
 {
+	// Random() seeds from the clock in ms, so mobs made in the same tick got the
+	// exact same random stream (and moved in lockstep); mix in a shared stream.
+	random.setSeed(random.nextInt() ^ (sharedRandom.nextInt() * 31 + entityId));
 	entityData.define(SharedFlagsInformation::DATA_SHARED_FLAGS_ID, (SynchedEntityData::TypeChar) 0);
 	entityData.define(DATA_AIR_SUPPLY_ID, (SynchedEntityData::TypeShort) TOTAL_AIR_SUPPLY);
 
@@ -489,13 +494,23 @@ void Mob::knockback( Entity* source, int dmg, float xd, float zd )
 void Mob::die( Entity* source )
 {
 	if (deathScore > 0 && source != NULL) source->awardKillScore(this, deathScore);
-	if (!level->isClientSide && source != NULL && source->isPlayer())
+	if (!level->isClientSide && source != NULL && source->isPlayer() && !isPlayer()) {
+		++((Player*)source)->stats[PlayerStats::MOB_KILLS];
 		Achievements::onKill((Player*)source, this);
+	}
 
 	if (!level->isClientSide) {
 		if (!isBaby()) {
 			dropDeathLoot();
 		}
+		// experience, when a player (or their arrow) did it
+		bool byPlayer = source != NULL && source->isPlayer();
+		if (source && source->getEntityTypeId() == EntityTypes::IdArrow) {
+			Entity* owner = level->getEntity(((Arrow*)source)->ownerId);
+			byPlayer = owner && owner->isPlayer();
+		}
+		if ((byPlayer || getEntityTypeId() == MobTypes::EnderDragon) && !isPlayer() && !isBaby())
+			ExperienceOrb::award(level, x, y - heightOffset + bbHeight / 2, z, getExperienceReward());
 		level->broadcastEntityEvent(this, EntityEvent::DEATH);
 	}
 }
@@ -513,6 +528,18 @@ void Mob::dropDeathLoot()
 int Mob::getDeathLoot()
 {
 	return 0;
+}
+
+int Mob::getExperienceReward()
+{
+	switch (getEntityTypeId()) {
+	case MobTypes::EnderDragon: return 12000;
+	case MobTypes::Blaze: return 10;
+	case MobTypes::Enderman: return 5;
+	default: break;
+	}
+	if (getCreatureBaseType() == MobTypes::BaseEnemy) return 5;
+	return 1 + random.nextInt(3);
 }
 
 void Mob::reset() {

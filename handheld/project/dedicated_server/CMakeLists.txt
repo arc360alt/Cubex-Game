@@ -85,6 +85,13 @@ set(CompileFiles ../../src/main.cpp
 ../../src/world/entity/projectile/Throwable.cpp
 ../../src/world/entity/player/Inventory.cpp
 ../../src/world/entity/player/Player.cpp
+../../src/world/entity/monster/Enderman.cpp
+../../src/world/entity/animal/Wolf.cpp
+../../src/world/entity/animal/Squid.cpp
+../../src/world/entity/animal/Villager.cpp
+../../src/world/entity/item/ExperienceOrb.cpp
+../../src/world/level/tile/RedstoneTiles.cpp
+../../src/world/item/SpawnEggItem.cpp
 ../../src/world/food/SimpleFoodData.cpp
 ../../src/world/achievement/Achievements.cpp
 ../../src/world/inventory/BaseContainerMenu.cpp

@@ -184,6 +184,8 @@ bool TileRenderer::tesselateInWorld( Tile* tt, int x, int y, int z )
 	if (tt == Tile::chest) return false;
 #endif
 
+	if (tt == Tile::pistonBase || tt == Tile::pistonSticky || tt == Tile::pistonHead)
+		return tesselatePistonInWorld(tt, x, y, z);
 	if (shape == Tile::SHAPE_BLOCK) {
 		return tesselateBlockInWorld(tt, x, y, z);
 	} else if (shape == Tile::SHAPE_WATER) {
@@ -200,8 +202,8 @@ bool TileRenderer::tesselateInWorld( Tile* tt, int x, int y, int z )
 		return tesselateTorchInWorld(tt, x, y, z);
     //} else if (shape == Tile::SHAPE_FIRE) {
     //    return tesselateFireInWorld(tt, x, y, z);
-    //} else if (shape == Tile::SHAPE_RED_DUST) {
-    //    return tesselateDustInWorld(tt, x, y, z);
+    } else if (shape == Tile::SHAPE_RED_DUST) {
+        return tesselateDustInWorld(tt, x, y, z);
 	} else if (shape == Tile::SHAPE_LADDER) {
 		return tesselateLadderInWorld(tt, x, y, z);
 	} else if (shape == Tile::SHAPE_DOOR) {
@@ -214,12 +216,12 @@ bool TileRenderer::tesselateInWorld( Tile* tt, int x, int y, int z )
         return tesselateFenceInWorld((FenceTile*)tt, x, y, z);
 	} else if (shape == Tile::SHAPE_FENCE_GATE) {
 		return tesselateFenceGateInWorld((FenceGateTile*) tt, x, y, z);
-    //} else if (shape == Tile::SHAPE_LEVER) {
-    //    return tesselateLeverInWorld(tt, x, y, z);
+    } else if (shape == Tile::SHAPE_LEVER) {
+        return tesselateLeverInWorld(tt, x, y, z);
     //} else if (shape == Tile::SHAPE_BED) {
     //    return tesselateBedInWorld(tt, x, y, z);
-    //} else if (shape == Tile::SHAPE_DIODE) {
-    //    return tesselateDiodeInWorld(tt, x, y, z);
+    } else if (shape == Tile::SHAPE_DIODE) {
+        return tesselateDiodeInWorld(tt, x, y, z);
 	} else if (shape == Tile::SHAPE_IRON_FENCE) {
 		return tesselateThinFenceInWorld((ThinFenceTile*) tt, x, y, z);
 	} else if(shape == Tile::SHAPE_BED) {
@@ -2966,4 +2968,212 @@ void TileRenderer::tesselateRowTexture( Tile* tt, int data, float x, float y, fl
 	t.vertexUV(x0, y + 0, z1, u0, v1);
 	t.vertexUV(x1, y + 0, z1, u1, v1);
 	t.vertexUV(x1, y + 1, z1, u1, v0);
+}
+
+// ---- redstone ----------------------------------------------------------
+
+#include "../../world/level/tile/RedstoneTiles.h"
+
+// Dust: flat on the ground, the line texture when it runs straight, else
+// the cross cut down to the ways it goes; redder the more power it has.
+bool TileRenderer::tesselateDustInWorld(Tile* tt, int x, int y, int z)
+{
+	Tesselator& t = *_tess;
+	const int power = level->getData(x, y, z);
+	const float f = power / 15.0f;
+	float r = power == 0 ? 0.3f : f * 0.6f + 0.4f;
+	float g = f * f * 0.7f - 0.5f; if (g < 0) g = 0;
+	float b = f * f * 0.6f - 0.7f; if (b < 0) b = 0;
+	const float br = tt->getBrightness(level, x, y, z);
+	t.color(r * br, g * br, b * br);
+
+	const bool w = RedstoneWireTile::connectsTo(level, x, y, z, -1, 0);
+	const bool e = RedstoneWireTile::connectsTo(level, x, y, z, 1, 0);
+	const bool n = RedstoneWireTile::connectsTo(level, x, y, z, 0, -1);
+	const bool s = RedstoneWireTile::connectsTo(level, x, y, z, 0, 1);
+	const float h = y + 1 / 64.0f;
+	int tex = 164;
+	const bool lineX = (w || e) && !n && !s, lineZ = (n || s) && !w && !e;
+	if (lineX || lineZ) {
+		tex = 165;
+		const float u0 = ((tex & 15) << 4) / 256.0f, u1 = u0 + 16 / 256.0f;
+		const float v0 = (tex & 0xf0) / 256.0f, v1 = v0 + 16 / 256.0f;
+		if (lineX) {
+			t.vertexUV(x + 1, h, z + 1, u1, v1);
+			t.vertexUV(x + 1, h, z,     u1, v0);
+			t.vertexUV(x,     h, z,     u0, v0);
+			t.vertexUV(x,     h, z + 1, u0, v1);
+		} else {
+			t.vertexUV(x + 1, h, z + 1, u1, v0);
+			t.vertexUV(x + 1, h, z,     u0, v0);
+			t.vertexUV(x,     h, z,     u0, v1);
+			t.vertexUV(x + 1 - 1, h, z + 1, u1, v1);
+		}
+		return true;
+	}
+	// the cross, cut to the ways it goes (all of it when it goes nowhere)
+	const bool any = w || e || n || s;
+	const float x0 = (!any || w) ? 0 : 0.3125f, x1 = (!any || e) ? 1 : 0.6875f;
+	const float z0 = (!any || n) ? 0 : 0.3125f, z1 = (!any || s) ? 1 : 0.6875f;
+	const float ub = ((tex & 15) << 4) / 256.0f, vb = (tex & 0xf0) / 256.0f;
+	const float u0 = ub + x0 * 16 / 256.0f, u1 = ub + x1 * 16 / 256.0f;
+	const float v0 = vb + z0 * 16 / 256.0f, v1 = vb + z1 * 16 / 256.0f;
+	t.vertexUV(x + x1, h, z + z1, u1, v1);
+	t.vertexUV(x + x1, h, z + z0, u1, v0);
+	t.vertexUV(x + x0, h, z + z0, u0, v0);
+	t.vertexUV(x + x0, h, z + z1, u0, v1);
+	return true;
+}
+
+// A box given as if `facing` were up (and tilted `tilt` radians about x
+// first), turned to face `facing`; texture coordinates from where the box
+// is in the block, so a part takes its part of the texture.
+void TileRenderer::tesselateFacingBox(Tile* tt, int x, int y, int z, int facing, float tilt,
+                                      float x0, float y0, float z0, float x1, float y1, float z1,
+                                      int texTop, int texBottom, int texSide)
+{
+	Tesselator& t = *_tess;
+	struct V { float p[3]; float u, v; };
+	const float ct = Mth::cos(tilt), st = Mth::sin(tilt);
+	struct R {
+		static void turn(int facing, float* p) {
+			float a = p[0] - 0.5f, b = p[1] - 0.5f, c = p[2] - 0.5f, q[3];
+			switch (facing) {
+			case 0: q[0] = a;  q[1] = -b; q[2] = -c; break;
+			case 2: q[0] = a;  q[1] = c;  q[2] = -b; break;
+			case 3: q[0] = a;  q[1] = -c; q[2] = b;  break;
+			case 4: q[0] = -b; q[1] = a;  q[2] = c;  break;
+			case 5: q[0] = b;  q[1] = -a; q[2] = c;  break;
+			default: q[0] = a; q[1] = b;  q[2] = c;  break;
+			}
+			p[0] = q[0] + 0.5f; p[1] = q[1] + 0.5f; p[2] = q[2] + 0.5f;
+		}
+	};
+	// faces: 4 corners each, with which texture and how u, v come from x, y, z
+	const float cs[6][4][3] = {
+		{ {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1} },   // top
+		{ {x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1} },   // bottom
+		{ {x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0} },   // north
+		{ {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1} },   // south
+		{ {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0} },   // west
+		{ {x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0} },   // east
+	};
+	const float normals[6][3] = { {0, 1, 0}, {0, -1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0} };
+	for (int f = 0; f < 6; ++f) {
+		const int tex = f == 0 ? texTop : f == 1 ? texBottom : texSide;
+		if (tex < 0) continue;
+		const float ub = ((tex & 15) << 4) / 256.0f, vb = (tex & 0xf0) / 256.0f;
+		V v[4];
+		for (int i = 0; i < 4; ++i) {
+			const float* c = cs[f][i];
+			float uu, vv;
+			if (f < 2) { uu = c[0]; vv = c[2]; }
+			else if (f < 4) { uu = c[0]; vv = 1 - c[1]; }
+			else { uu = c[2]; vv = 1 - c[1]; }
+			if (uu < 0) uu = 0; if (uu > 1) uu = 1; if (vv < 0) vv = 0; if (vv > 1) vv = 1;
+			v[i].u = ub + uu * 16 / 256.0f;
+			v[i].v = vb + vv * 16 / 256.0f;
+			// tilt about the x axis through (0.5, 0, 0.5), then turn
+			const float py = c[1], pz = c[2] - 0.5f;
+			v[i].p[0] = c[0];
+			v[i].p[1] = py * ct - pz * st;
+			v[i].p[2] = py * st + pz * ct + 0.5f;
+			R::turn(facing, v[i].p);
+		}
+		float nrm[3] = { normals[f][0] + 0.5f, normals[f][1] * ct - normals[f][2] * st + 0.5f, normals[f][1] * st + normals[f][2] * ct + 0.5f };
+		R::turn(facing, nrm);
+		nrm[0] -= 0.5f; nrm[1] -= 0.5f; nrm[2] -= 0.5f;
+		// light from the side it faces
+		const int nx = nrm[0] > 0.5f ? 1 : nrm[0] < -0.5f ? -1 : 0;
+		const int ny = nrm[1] > 0.5f ? 1 : nrm[1] < -0.5f ? -1 : 0;
+		const int nz = nrm[2] > 0.5f ? 1 : nrm[2] < -0.5f ? -1 : 0;
+		float br = tt->getBrightness(level, x + nx, y + ny, z + nz);
+		const float own = tt->getBrightness(level, x, y, z);
+		if (own > br) br = own;
+		const float shade = ny > 0 ? 1.0f : ny < 0 ? 0.5f : nz != 0 ? 0.8f : 0.6f;
+		t.color(br * shade, br * shade, br * shade);
+		// wind it so it faces out
+		const float e1[3] = { v[1].p[0] - v[0].p[0], v[1].p[1] - v[0].p[1], v[1].p[2] - v[0].p[2] };
+		const float e2[3] = { v[2].p[0] - v[1].p[0], v[2].p[1] - v[1].p[1], v[2].p[2] - v[1].p[2] };
+		const float cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+		const bool flip = cx * nrm[0] + cy * nrm[1] + cz * nrm[2] < 0;
+		for (int i = 0; i < 4; ++i) {
+			const V& q = v[flip ? 3 - i : i];
+			t.vertexUV(x + q.p[0], y + q.p[1], z + q.p[2], q.u, q.v);
+		}
+	}
+}
+
+// A lever: a little cobblestone base on the block it's on, and its handle,
+// tipped one way when off and the other when on.
+bool TileRenderer::tesselateLeverInWorld(Tile* tt, int x, int y, int z)
+{
+	const int data = level->getData(x, y, z);
+	const int facing = Facing::OPPOSITE_FACING[data & 7];
+	const bool on = (data & 8) != 0;
+	tesselateFacingBox(tt, x, y, z, facing, 0, 0.3125f, 0, 0.25f, 0.6875f, 0.1875f, 0.75f, 16, 16, 16);
+	const int tex = fixedTexture >= 0 ? fixedTexture : 96;
+	tesselateFacingBox(tt, x, y, z, facing, on ? -0.7f : 0.7f, 0.4375f, 0.0f, 0.4375f, 0.5625f, 0.625f, 0.5625f, tex, tex, tex);
+	return true;
+}
+
+// A repeater: a thin slab, its top turned the way it points, and two little
+// torches: one fixed at the front, one further back the longer its delay.
+bool TileRenderer::tesselateDiodeInWorld(Tile* tt, int x, int y, int z)
+{
+	const int data = level->getData(x, y, z);
+	const int out = DiodeTile::outFacing(data);
+	const bool on = tt == Tile::diode_on;
+	const float h = 0.125f;
+	tesselateFacingBox(tt, x, y, z, Facing::UP, 0, 0, 0, 0, 1, h, 1, -1, 6, 5);
+
+	// the top, its texture's top edge toward the output
+	Tesselator& t = *_tess;
+	const int tex = fixedTexture >= 0 ? fixedTexture : (on ? 147 : 131);
+	const float ub = ((tex & 15) << 4) / 256.0f, vb = (tex & 0xf0) / 256.0f, s = 15.99f / 256.0f;
+	float br = tt->getBrightness(level, x, y, z);
+	t.color(br, br, br);
+	const float cx[4] = { 1, 1, 0, 0 }, cz[4] = { 1, 0, 0, 1 };   // (same winding as renderFaceUp)
+	for (int i = 0; i < 4; ++i) {
+		float u, v;
+		switch (out) {
+		case Facing::NORTH: u = cx[i];     v = cz[i];     break;
+		case Facing::SOUTH: u = 1 - cx[i]; v = 1 - cz[i]; break;
+		case Facing::EAST:  u = cz[i];     v = 1 - cx[i]; break;
+		default:            u = 1 - cz[i]; v = cx[i];     break;
+		}
+		t.vertexUV(x + cx[i], y + h, z + cz[i], ub + u * s, vb + v * s);
+	}
+
+	// the torches (the torch drawing, sunk into the slab)
+	const int torchTex = on ? 99 : 115;
+	const int oldFixed = fixedTexture;
+	if (fixedTexture < 0) fixedTexture = torchTex;
+	const float ox = (float)Facing::STEP_X[out], oz = (float)Facing::STEP_Z[out];
+	const float front = 5 / 16.0f, back = -(1 + 2 * ((data >> 2) & 3)) / 16.0f;
+	t.color(on ? 1.0f : br, on ? 1.0f : br, on ? 1.0f : br);
+	tesselateTorch(tt, x + ox * front, y - 3 / 16.0f, z + oz * front, 0, 0);
+	tesselateTorch(tt, x + ox * back, y - 3 / 16.0f, z + oz * back, 0, 0);
+	fixedTexture = oldFixed;
+	return true;
+}
+
+// A piston (retracted: a block; out: shorter, with the inner face), or its
+// head and arm.
+bool TileRenderer::tesselatePistonInWorld(Tile* tt, int x, int y, int z)
+{
+	const int data = level->getData(x, y, z);
+	const int facing = data & 7;
+	if (tt == Tile::pistonHead) {
+		const int front = (data & 8) ? 106 : 107;
+		tesselateFacingBox(tt, x, y, z, facing, 0, 0, 0.75f, 0, 1, 1, 1, front, 107, 108);
+		tesselateFacingBox(tt, x, y, z, facing, 0, 0.375f, -0.25f, 0.375f, 0.625f, 0.75f, 0.625f, -1, -1, 109);
+		return true;
+	}
+	const bool sticky = tt == Tile::pistonSticky;
+	if (data & 8)
+		tesselateFacingBox(tt, x, y, z, facing, 0, 0, 0, 0, 1, 0.75f, 1, 110, 109, 108);
+	else
+		tesselateFacingBox(tt, x, y, z, facing, 0, 0, 0, 0, 1, 1, 1, sticky ? 106 : 107, 109, 108);
+	return true;
 }

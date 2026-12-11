@@ -34,6 +34,7 @@ public:
 		static const Tier IRON;
 		static const Tier EMERALD;
 		static const Tier GOLD;
+		static const Tier NETHERITE;
 
 		Tier(int level, int uses, float speed, int damage)
 		:	level(level),
@@ -71,7 +72,13 @@ public:
     static Item* bow;
     static Item* arrow;
     static Item* coal;
-    static Item* emerald;
+    static Item* emerald;      // (the diamond: its old name)
+    static Item* netheriteScrap;
+    static Item* netheriteIngot;
+    static Item* sword_netherite, *shovel_netherite, *pickAxe_netherite, *hatchet_netherite, *hoe_netherite;
+    static Item* helmet_netherite, *chestplate_netherite, *leggings_netherite, *boots_netherite;
+    static Item* spawnEgg;
+    static Item* emeraldGem;   // the emerald, villagers' money
     static Item* ironIngot;
     static Item* goldIngot;
     static Item* sword_iron;
@@ -249,6 +256,11 @@ public:
 
 	virtual int getIcon(int auxValue) {
 		return icon;
+	}
+
+	// a name made up in code rather than from the language file ("" = none)
+	virtual std::string getNameOverride(const ItemInstance* instance) const {
+		return "";
 	}
 
     virtual Item* setIcon(int column, int row) {

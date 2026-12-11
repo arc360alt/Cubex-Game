@@ -28,16 +28,16 @@ static RowList shapes[] = {
 
 void ArmorRecipes::addRecipes( Recipes* r )
 {
-	int materialIds[] = {Item::leather->id, /*((Tile*)Tile::fire)->id,*/ Item::ironIngot->id, Item::emerald->id, Item::goldIngot->id};
+	int materialIds[] = {Item::leather->id, /*((Tile*)Tile::fire)->id,*/ Item::ironIngot->id, Item::emerald->id, Item::goldIngot->id, Item::netheriteIngot->id};
 
 	const int NumMaterials = sizeof(materialIds) / sizeof(int);
 	const int NumRecipes = sizeof(shapes) / sizeof(RowList);
 
 	Item* map[NumRecipes][NumMaterials] = {
-		{Item::helmet_cloth, /*Item::helmet_chain,*/ Item::helmet_iron, Item::helmet_diamond, Item::helmet_gold},
-		{Item::chestplate_cloth, /*Item::chestplate_chain,*/ Item::chestplate_iron, Item::chestplate_diamond, Item::chestplate_gold}, 
-		{Item::leggings_cloth, /*Item::leggings_chain,*/ Item::leggings_iron, Item::leggings_diamond, Item::leggings_gold}, 
-		{Item::boots_cloth, /*Item::boots_chain,*/ Item::boots_iron, Item::boots_diamond, Item::boots_gold},
+		{Item::helmet_cloth, /*Item::helmet_chain,*/ Item::helmet_iron, Item::helmet_diamond, Item::helmet_gold, Item::helmet_netherite},
+		{Item::chestplate_cloth, /*Item::chestplate_chain,*/ Item::chestplate_iron, Item::chestplate_diamond, Item::chestplate_gold, Item::chestplate_netherite}, 
+		{Item::leggings_cloth, /*Item::leggings_chain,*/ Item::leggings_iron, Item::leggings_diamond, Item::leggings_gold, Item::leggings_netherite}, 
+		{Item::boots_cloth, /*Item::boots_chain,*/ Item::boots_iron, Item::boots_diamond, Item::boots_gold, Item::boots_netherite},
 	};
 
 	//const int OVERRIDDEN_MaterialCount = 2;

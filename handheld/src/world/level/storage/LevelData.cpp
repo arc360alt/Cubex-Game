@@ -14,6 +14,7 @@ LevelData::LevelData()
 	storageVersion(0),
 	gameType(GameType::Default),
 	worldType(WorldType::Old),
+	rainTime(0), thunderTime(0), raining(false), thundering(false),
 	loadedPlayerTag(NULL)
 {
 	//LOGI("ctor 1: %p\n", this);
@@ -32,6 +33,7 @@ LevelData::LevelData( const LevelSettings& settings, const std::string& levelNam
 	time(0),
 	dimension(Dimension::NORMAL),
 	playerDataVersion(-1),
+	rainTime(0), thunderTime(0), raining(false), thundering(false),
 	loadedPlayerTag(NULL)
 {
 	//LOGI("ctor 2: %p\n", this);
@@ -44,7 +46,8 @@ LevelData::LevelData( const LevelSettings& settings, const std::string& levelNam
 }
 
 LevelData::LevelData( CompoundTag* tag )
-:	loadedPlayerTag(NULL)
+:	rainTime(0), thunderTime(0), raining(false), thundering(false),
+	loadedPlayerTag(NULL)
 {
 	//LOGI("ctor 3: %p (%p)\n", this, tag);
 	getTagData(tag);
@@ -65,6 +68,7 @@ LevelData::LevelData( const LevelData& rhs )
 	playerDataVersion(rhs.playerDataVersion),
 	generatorVersion(rhs.generatorVersion),
 	spawnMobs(rhs.spawnMobs),
+	rainTime(rhs.rainTime), thunderTime(rhs.thunderTime), raining(rhs.raining), thundering(rhs.thundering),
 	loadedPlayerTag(NULL),
 	playerData(rhs.playerData)
 {
@@ -86,6 +90,10 @@ LevelData& LevelData::operator=( const LevelData& rhs )
 		zSpawn		= rhs.zSpawn;
 		lastPlayed	= rhs.lastPlayed;
 		time		= rhs.time;
+		rainTime	= rhs.rainTime;
+		thunderTime	= rhs.thunderTime;
+		raining		= rhs.raining;
+		thundering	= rhs.thundering;
 		dimension	= rhs.dimension;
 		spawnMobs	= rhs.spawnMobs;
 		playerData  = rhs.playerData;
@@ -176,6 +184,10 @@ void LevelData::setTagData( CompoundTag* tag, CompoundTag* playerTag )
 	tag->putInt("Platform", 2);
 	tag->putInt("WorldType", worldType);
 	tag->putInt("Dimension", dimension); // 0 = overworld, -1 = nether
+	tag->putInt("rainTime", rainTime);
+	tag->putInt("thunderTime", thunderTime);
+	tag->putByte("raining", raining ? 1 : 0);
+	tag->putByte("thundering", thundering ? 1 : 0);
 
 	if (playerTag != NULL) {
 		tag->putCompound("Player", playerTag);
@@ -197,6 +209,10 @@ void LevelData::getTagData( const CompoundTag* tag )
 	storageVersion = tag->getInt("StorageVersion");
 	worldType = tag->getInt("WorldType"); // 0 if missing (old worlds default to Old)
 	dimension = tag->getInt("Dimension"); // 0 (overworld) if missing
+	rainTime = tag->getInt("rainTime");
+	thunderTime = tag->getInt("thunderTime");
+	raining = tag->getByte("raining") != 0;
+	thundering = tag->getByte("thundering") != 0;
 
 	spawnMobs = (gameType != GameType::Creative);
 

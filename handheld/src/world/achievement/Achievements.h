@@ -26,6 +26,16 @@ struct Achievement
 	int iconId, iconAux;
 };
 
+// Statistics (the Statistics screen), kept by the server like achievements
+namespace PlayerStats {
+	enum { PLAY_TIME, WALK_CM, BLOCKS_MINED, MOB_KILLS, DEATHS, NUM };
+	const char* key(int stat);        // saved as
+	const char* name(int stat);       // shown as
+	std::string format(int stat, int value);
+	std::string save(const int* stats);
+	void load(int* stats, const std::string& saved);
+}
+
 class Achievements
 {
 public:
@@ -44,6 +54,11 @@ public:
 	static void onKill(Player* player, Mob* victim);
 	// Server side: unlock it (if they haven't got it), and say so
 	static void award(Player* player, int index);
+
+	// A client asking (AchievementsPacket the other way): this one only it
+	// can know about (opening the inventory), or REQUEST: send me my list
+	static const uint64_t REQUEST = ~(uint64_t)0;
+	static const char* CLIENT_ACHIEVEMENT;   // "openInventory"
 
 	// The game's: tell everyone about an unlock (chat, the owner's list)
 	static void (*announce)(Player* player, int index);

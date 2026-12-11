@@ -11,6 +11,8 @@
 #endif
 #include "../../network/RakNetInstance.h"
 #include "../../network/packet/RemoveBlockPacket.h"
+#include "../../world/achievement/Achievements.h"
+#include "../../world/entity/item/ExperienceOrb.h"
 #ifndef STANDALONE_SERVER
 #include "../renderer/LevelRenderer.h"
 #endif
@@ -75,6 +77,8 @@ bool GameMode::destroyBlock(int x, int y, int z, int face) {
 #endif
         oldTile->destroy(level, x, y, z, data);
 		if (minecraft->player) minecraft->player->causeFoodExhaustion(0.005f);
+		if (minecraft->player && !level->isClientSide) ++minecraft->player->stats[PlayerStats::BLOCKS_MINED];
+		if (isSurvivalType()) ExperienceOrb::dropOreExperience(level, oldTile->id, x, y, z);
 		if (minecraft->options.destroyVibration) minecraft->platform()->vibrate(24);
 
 		if (minecraft->isOnline()) {

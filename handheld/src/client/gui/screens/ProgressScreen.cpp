@@ -62,7 +62,12 @@ void ProgressScreen::render( int xm, int ym, float a )
 
     glEnable2(GL_BLEND);
 
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// Java: "Connecting to the server..." / "Loading level" over the stage
+	const char* title = minecraft->getProgressStatusId() == 0 ? "Connecting to the server..." : "Loading level";
+#else
 	const char* title = "Generating world";
+#endif
 	minecraft->font->drawShadow(title, (float)((width - minecraft->font->width(title)) / 2), (float)(height / 2 - 4 - 16), 0xffffff);
 
 	const char* status = minecraft->getProgressMessage();

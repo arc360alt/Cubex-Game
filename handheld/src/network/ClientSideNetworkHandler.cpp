@@ -28,6 +28,7 @@
 #include "../world/entity/item/PrimedTnt.h"
 #include "../world/entity/projectile/Arrow.h"
 #include "../world/entity/projectile/EyeOfEnderSignal.h"
+#include "../world/entity/item/ExperienceOrb.h"
 #include "../world/level/tile/entity/ChestTileEntity.h"
 #include "../client/player/RemotePlayer.h"
 #include "../world/level/tile/LevelEvent.h"
@@ -280,6 +281,9 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AddEntit
 		}
 		case EntityTypes::IdEyeOfEnderSignal:
 			((EyeOfEnderSignal*)e)->setTargetFromAuxData(packet->data());
+			break;
+		case EntityTypes::IdExperienceOrb:
+			((ExperienceOrb*)e)->value = packet->data();
 			break;
 		default:
 			break;
@@ -1125,6 +1129,35 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, SendInve
 // The server's list of what we've unlocked (for the achievements screen)
 void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, AchievementsPacket* packet)
 {
+	if (!minecraft || !minecraft->player) return;
+	Player* player = minecraft->player;
+	// New ones (not the first list, when we join): pop up
+	static Player* synced = NULL;
+	if (synced == player) {
+#ifndef STANDALONE_SERVER
+		const uint64_t added = packet->bits & ~player->achievements;
+		for (int i = 0; i < 64; ++i)
+			if (added & ((uint64_t)1 << i)) minecraft->gui.showAchievementToast(i);
+#endif
+	}
+	synced = player;
+	player->achievements = packet->bits;
+	for (int i = 0; i < PlayerStats::NUM; ++i) player->stats[i] = packet->stats[i];
+}
+
+// The weather, or a lightning strike
+void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, WeatherPacket* packet)
+{
+	if (!level) return;
+	if (packet->kind == WeatherPacket::LIGHTNING)
+		level->lightningEffect(packet->x + 0.5f, (float)packet->y, packet->z + 0.5f);
+	else
+		level->setWeatherFromServer(packet->raining, packet->thundering);
+}
+
+// Our experience
+void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ExperiencePacket* packet)
+{
 	if (minecraft && minecraft->player)
-		minecraft->player->achievements = packet->bits;
+		minecraft->player->setExperience(packet->level, packet->progress, packet->total);
 }

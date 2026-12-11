@@ -29,6 +29,10 @@
 #include "../inventory/BaseContainerMenu.h"
 #include "../Difficulty.h"
 #include "../../network/packet/ExplodePacket.h"
+#include "../../network/packet/WeatherPacket.h"
+#include "../../network/NetScope.h"
+#include "tile/FireTile.h"
+#include "dimension/Dimension.h"
 #include <cstdint>
 
 Level::Level(LevelStorage* levelStorage, const std::string& levelName, const LevelSettings& settings, int generatorVersion, Dimension* fixedDimension /* = NULL */)
@@ -37,6 +41,8 @@ Level::Level(LevelStorage* levelStorage, const std::string& levelName, const Lev
 	isFindingSpawn(false),
 	noNeighborUpdate(false),
 	skyDarken(0),
+	oRainLevel(0), rainLevel(0), oThunderLevel(0), thunderLevel(0),
+	lightningFlash(0),
 	instaTick(false),
 	random(1),
 	_isNew(false),
@@ -200,8 +206,10 @@ void Level::tick() {
 		if (++_mobSpawnTick >= MobSpawnInterval) {
 			_mobSpawnTick = 0;
 			TIMER_PUSH("mobSpawner");
+			// (animals now and then; monsters the rest of the time: with
+			// friendlies asked for every tick, monsters never got a turn)
 			MobSpawner::tick(this,	_spawnEnemies && difficulty > Difficulty::PEACEFUL,
-									_spawnFriendlies);
+									_spawnFriendlies && (levelData.getTime() % 400) == 0);
 			TIMER_POP();
 		}
 	}
@@ -239,6 +247,9 @@ void Level::tick() {
 			raknetInstance->send(packet);
 		}
 	}
+	TIMER_POP_PUSH("weather");
+	tickWeather();
+
 	TIMER_POP_PUSH("tickPending");
 	tickPendingTicks(false);
 
@@ -358,6 +369,20 @@ void Level::tickTiles() {
                 Tile::tiles[id]->tick(this, x + xo, y, z + zo, &random);
             }
         }
+
+		// Snow settles and water freezes where it's snowing (Java)
+		if (rainLevel > 0.5f && random.nextInt(16) == 0) {
+			const int x = xo + random.nextInt(16), z = zo + random.nextInt(16);
+			const int y = getHeightmap(x, z);
+			if (y > 0 && y < DEPTH && isSnowyAt(x, z)) {
+				const int below = getTile(x, y - 1, z);
+				if (getTile(x, y, z) == 0 && below != Tile::topSnow->id && below != Tile::ice->id
+					&& Tile::topSnow->mayPlace(this, x, y, z))
+					setTile(x, y, z, Tile::topSnow->id);
+				else if ((below == Tile::water->id || below == Tile::calmWater->id) && getData(x, y - 1, z) == 0)
+					setTile(x, y - 1, z, Tile::ice->id);
+			}
+		}
 		TIMER_POP();
     }
 	TIMER_POP();
@@ -1270,6 +1295,11 @@ int Level::getSkyDarken(float a) {
     float br = 1 - (Mth::cos(td * Mth::PI * 2) * 2 + 0.5f);
     if (br < 0.0f) br = 0.0f;
     if (br > 0.80f) br = 0.80f; //@note; was 1.0f
+    // (rain and thunder dim the day, as in Java)
+    br = 1 - br;
+    br *= 1 - getRainLevel(a) * 5 / 16.0f;
+    br *= 1 - getThunderLevel(a) * 5 / 16.0f;
+    br = 1 - br;
     return ((int) (br * 11));
 }
 
@@ -1285,6 +1315,24 @@ Vec3 Level::getSkyColor(Entity* source, float a) {
     r *= br * 0.90f + 0.10f;
     g *= br * 0.90f + 0.10f;
     b *= br * 0.85f + 0.15f;
+    // greyed by rain and thunder, lit up by lightning
+    const float rain = getRainLevel(a);
+    if (rain > 0) {
+        float mid = (r * 0.30f + g * 0.59f + b * 0.11f) * 0.6f;
+        float ba = 1 - rain * 0.75f;
+        r = r * ba + mid * (1 - ba); g = g * ba + mid * (1 - ba); b = b * ba + mid * (1 - ba);
+    }
+    const float thunder = getThunderLevel(a);
+    if (thunder > 0) {
+        float mid = (r * 0.30f + g * 0.59f + b * 0.11f) * 0.2f;
+        float ba = 1 - thunder * 0.75f;
+        r = r * ba + mid * (1 - ba); g = g * ba + mid * (1 - ba); b = b * ba + mid * (1 - ba);
+    }
+    if (lightningFlash > 0) {
+        float f = (lightningFlash - a) * 0.45f;
+        if (f > 1) f = 1;
+        r = r * (1 - f) + 0.8f * f; g = g * (1 - f) + 0.8f * f; b = b * (1 - f) + 1.0f * f;
+    }
     return Vec3(r, g, b);
 }
 
@@ -1299,7 +1347,7 @@ Vec3 Level::getCloudColor( float a ) {
 	float g = ((cloudColor >> 8) & 0xff) / 255.0f;
 	float b = ((cloudColor) & 0xff) / 255.0f;
 
-	float rainLevel = 0;//getRainLevel(a);
+	float rainLevel = getRainLevel(a);
 	if (rainLevel > 0) {
 		float mid = (r * 0.30f + g * 0.59f + b * 0.11f) * 0.6f;
 
@@ -1313,7 +1361,7 @@ Vec3 Level::getCloudColor( float a ) {
 	g *= br * 0.90f + 0.10f;
 	b *= br * 0.85f + 0.15f;
 
-	float thunderLevel = 0; //getThunderLevel(a);
+	float thunderLevel = getThunderLevel(a);
 	if (thunderLevel > 0) {
 		float mid = (r * 0.30f + g * 0.59f + b * 0.11f) * 0.2f;
 
@@ -1359,7 +1407,10 @@ float Level::getSunAngle(float a) {
 
 Vec3 Level::getFogColor(float a) {
     float td = getTimeOfDay(a);
-    return dimension->getFogColor(td, a);
+    Vec3 c = dimension->getFogColor(td, a);
+    const float dim = (1 - getRainLevel(a) * 0.5f) * (1 - getThunderLevel(a) * 0.5f);
+    c.x *= dim; c.y *= dim; c.z *= dim;
+    return c;
 }
 
 int Level::getTopSolidBlock(int x, int z) {
@@ -2417,4 +2468,148 @@ AdventureSettings::AdventureSettings()
 	immutableWorld(false),
 	showNameTags(false)
 {
+}
+
+// ---- Weather ----------------------------------------------------------
+
+bool Level::hasWeather() const
+{
+	return dimension && dimension->id == Dimension::NORMAL;
+}
+
+float Level::getRainLevel(float a) const
+{
+	return oRainLevel + (rainLevel - oRainLevel) * a;
+}
+
+float Level::getThunderLevel(float a) const
+{
+	return (oThunderLevel + (thunderLevel - oThunderLevel) * a) * getRainLevel(a);
+}
+
+bool Level::isRaining() const { return getRainLevel(1) > 0.2f; }
+bool Level::isThundering() const { return getThunderLevel(1) > 0.9f; }
+
+bool Level::isSnowyAt(int x, int z)
+{
+	Biome* b = getBiome(x, z);
+	return b == Biome::taiga || b == Biome::tundra || b == Biome::iceDesert;
+}
+
+bool Level::isRainingAt(int x, int y, int z)
+{
+	if (!hasWeather() || !isRaining()) return false;
+	if (y < getHeightmap(x, z)) return false;   // under cover
+	return !isSnowyAt(x, z);
+}
+
+void Level::setWeather(bool rain, bool thunder, int ticks)
+{
+	levelData.raining = rain;
+	levelData.thundering = thunder;
+	levelData.rainTime = ticks > 0 ? ticks : (rain ? random.nextInt(12000) + 12000 : random.nextInt(168000) + 12000);
+	levelData.thunderTime = thunder ? levelData.rainTime : (ticks > 0 ? ticks : random.nextInt(168000) + 12000);
+	sendWeather();
+}
+
+void Level::setWeatherFromServer(bool rain, bool thunder)
+{
+	levelData.raining = rain;
+	levelData.thundering = thunder;
+}
+
+void Level::sendWeather()
+{
+	if (isClientSide || !raknetInstance) return;
+	NetScope everyone(NetScope::ALL);
+	WeatherPacket packet(levelData.raining, levelData.thundering);
+	raknetInstance->send(packet);
+}
+
+void Level::lightningEffect(float x, float y, float z)
+{
+	lightningFlash = 2;
+	Bolt bolt = { x, y, z, 10, random.nextInt() };
+	bolts.push_back(bolt);
+	// Thunder: heard from anywhere, from the strike's direction
+	Player* near = getNearestPlayer(x, y, z, -1);
+	if (near) {
+		float dx = x - near->x, dy = y - near->y, dz = z - near->z;
+		const float d = Mth::sqrt(dx * dx + dy * dy + dz * dz);
+		const float s = d > 8 ? 8 / d : 1;
+		playSound(near->x + dx * s, near->y + dy * s, near->z + dz * s, "random.explode", d < 32 ? 1.0f : 0.6f, 0.45f + random.nextFloat() * 0.15f);
+	}
+}
+
+void Level::strikeLightning(int x, int y, int z)
+{
+	lightningEffect(x + 0.5f, (float)y, z + 0.5f);
+	if (isClientSide) return;
+	if (raknetInstance) {
+		WeatherPacket packet(x, y, z);
+		raknetInstance->send(packet);
+	}
+	if (difficulty >= Difficulty::NORMAL && getTile(x, y, z) == 0 && ((Tile*)Tile::fire)->mayPlace(this, x, y, z))
+		setTile(x, y, z, Tile::fire->id);
+	EntityList near = getEntities(NULL, AABB(x - 3.0f, y - 3.0f, z - 3.0f, x + 4.0f, y + 6.0f, z + 4.0f));
+	for (unsigned int i = 0; i < near.size(); ++i) {
+		Entity* e = near[i];
+		if (e->removed) continue;
+		e->hurt(NULL, 5);
+		if (e->onFire < 160) e->onFire = 160;
+	}
+}
+
+void Level::tickWeather()
+{
+	for (unsigned int i = 0; i < bolts.size();) {
+		if (--bolts[i].life <= 0) bolts.erase(bolts.begin() + i);
+		else ++i;
+	}
+	if (lightningFlash > 0) --lightningFlash;
+	if (!hasWeather()) {
+		oRainLevel = rainLevel = oThunderLevel = thunderLevel = 0;
+		return;
+	}
+
+	if (!isClientSide) {
+		// Java's: a while clear, then a while raining; thunder on its own clock
+		LevelData& d = levelData;
+		bool changed = false;
+		if (d.thunderTime <= 0) {
+			d.thunderTime = d.thundering ? random.nextInt(12000) + 3600 : random.nextInt(168000) + 12000;
+		} else if (--d.thunderTime <= 0) {
+			d.thundering = !d.thundering;
+			changed = true;
+		}
+		if (d.rainTime <= 0) {
+			d.rainTime = d.raining ? random.nextInt(12000) + 12000 : random.nextInt(168000) + 12000;
+		} else if (--d.rainTime <= 0) {
+			d.raining = !d.raining;
+			changed = true;
+		}
+		if (changed) sendWeather();
+
+		// Strikes near players in a thunderstorm
+		if (isThundering()) {
+			for (unsigned int i = 0; i < players.size(); ++i) {
+				if (random.nextInt(300) != 0) continue;
+				Player* p = players[i];
+				const int x = Mth::floor(p->x) + random.nextInt(96) - 48;
+				const int z = Mth::floor(p->z) + random.nextInt(96) - 48;
+				if (!hasChunkAt(x, 64, z)) continue;
+				const int y = getHeightmap(x, z);
+				if (isRainingAt(x, y, z)) strikeLightning(x, y, z);
+			}
+		}
+	}
+
+	oRainLevel = rainLevel;
+	rainLevel += levelData.raining ? 0.01f : -0.01f;
+	if (rainLevel < 0) rainLevel = 0;
+	if (rainLevel > 1) rainLevel = 1;
+	oThunderLevel = thunderLevel;
+	thunderLevel += levelData.thundering ? 0.01f : -0.01f;
+	if (thunderLevel < 0) thunderLevel = 0;
+	if (thunderLevel > 1) thunderLevel = 1;
 }

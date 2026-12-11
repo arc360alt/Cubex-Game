@@ -58,7 +58,7 @@ public:
 	static const int CAN_OPEN_DOORS = 1;
 	static const int AVOID_WATER    = 2;
 	//int pathfinderMask;
-private:
+protected:   // (path: wolves follow their owner with it)
     Path path;
 };
 

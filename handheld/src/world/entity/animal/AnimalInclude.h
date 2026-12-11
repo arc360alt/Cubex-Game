@@ -6,5 +6,8 @@
 #include "Cow.h"
 #include "Pig.h"
 #include "Sheep.h"
+#include "Wolf.h"
+#include "Squid.h"
+#include "Villager.h"
 
 #endif /*NET_MINECRAFT_WORLD_ENTITY_ANIMAL__AnimalInclude_H__*/

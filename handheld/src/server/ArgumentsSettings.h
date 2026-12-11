@@ -17,6 +17,7 @@ public:
 	std::string getConfigPath();
 	std::string getAccountsDbPath();
 	std::string getOperatorUuids();   // ops= in server.properties
+	std::string getMotd();            // motd=: what the server list shows
 private:
 	void loadConfigFile(const std::string& path);
 	std::string cachePath;
@@ -27,6 +28,7 @@ private:
 	std::string configPath;
 	std::string accountsDbPath;
 	std::string operatorUuids;
+	std::string motd;
 	bool showHelp;
 	int port;
 	int gameType;

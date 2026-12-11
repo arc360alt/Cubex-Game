@@ -142,7 +142,11 @@ void ArgumentsSettings::loadConfigFile(const std::string& path) {
 		else if (key == "difficulty") difficulty = parseDifficulty(value);
 		else if (key == "accountsdb") accountsDbPath = value;
 		else if (key == "ops" || key == "operators") operatorUuids = value;
+		else if (key == "motd") motd = value;
 	}
+}
+std::string ArgumentsSettings::getMotd() {
+	return motd.empty() ? std::string("A Cubex Server") : motd;
 }
 std::string ArgumentsSettings::getOperatorUuids() {
 	return operatorUuids;

@@ -8,12 +8,12 @@ static RowList shapes[] = {
 
 void WeaponRecipes::addRecipes( Recipes* r )
 {
-	int materialIds[] = {Tile::wood->id, Tile::stoneBrick->id, Item::ironIngot->id, Item::emerald->id, Item::goldIngot->id};
+	int materialIds[] = {Tile::wood->id, Tile::stoneBrick->id, Item::ironIngot->id, Item::emerald->id, Item::goldIngot->id, Item::netheriteIngot->id};
 	const int NumMaterials = sizeof(materialIds) / sizeof(int);
 	const int NumRecipes = sizeof(shapes) / sizeof(RowList);
 
 	Item* map[NumRecipes][NumMaterials] = {
-		{Item::sword_wood, Item::sword_stone, Item::sword_iron, Item::sword_emerald, Item::sword_gold}, 
+		{Item::sword_wood, Item::sword_stone, Item::sword_iron, Item::sword_emerald, Item::sword_gold, Item::sword_netherite}, 
 	};
 
 	//const int OVERRIDDEN_MaterialCount = 2;

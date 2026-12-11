@@ -1,4 +1,5 @@
 #include "Minecraft.h"
+#include "../world/item/SpawnEggItem.h"
 #include <cstdlib>
 #ifndef _WIN32
 #include <unistd.h>
@@ -20,6 +21,7 @@
 #include "../network/ClientSideNetworkHandler.h"
 #include "../network/ServerSideNetworkHandler.h"
 #include "../network/packet/AchievementsPacket.h"
+#include "../network/packet/ExperiencePacket.h"
 #include "../world/achievement/Achievements.h"
 //#include "../network/Packet.h"
 #include "../world/entity/player/Inventory.h"
@@ -110,6 +112,17 @@
 static Screen* createInventoryScreen(Minecraft* mc)
 {
 #if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+	// "Taking Inventory": the server can't see this, so tell it
+	if (mc->player && mc->level) {
+		const int ach = Achievements::indexOf(Achievements::CLIENT_ACHIEVEMENT);
+		if (!Achievements::has(mc->player, ach)) {
+			if (!mc->level->isClientSide) Achievements::award(mc->player, ach);
+			else if (mc->raknetInstance) {
+				AchievementsPacket packet((uint64_t)ach);
+				mc->raknetInstance->send(packet);
+			}
+		}
+	}
 	if (!mc->isCreativeMode()) return new JavaInventoryScreen();
 	return new JavaCreativeScreen();
 #endif
@@ -364,6 +377,11 @@ void Minecraft::setLevel(Level* level, const std::string& message /* ="" */, Loc
 		}
 		this->level = level;
 		_hasSignaledGeneratingLevelFinished = false;
+#ifndef STANDALONE_SERVER
+		// spawn egg icons take their colours from the mobs' textures
+		if (textures && SpawnEggItem::learnTextures(level))
+			textures->reloadTexture("gui/items.png");
+#endif
 #ifdef STANDALONE_SERVER
 		const bool threadedLevelCreation = false;
 #else
@@ -1372,7 +1390,7 @@ static void announceAchievement(Player* player, int index)
 	if (hosting) {
 		((ServerSideNetworkHandler*)mc->netCallback)->broadcastChatMessage(message);
 		if (player != (Player*)mc->player) {
-			AchievementsPacket packet(player->achievements);
+			AchievementsPacket packet(player->achievements, player->stats);
 			mc->raknetInstance->send(player->owner, packet);
 		}
 	} else {
@@ -1380,13 +1398,42 @@ static void announceAchievement(Player* player, int index)
 		mc->gui.addMessage(message);
 #endif
 	}
+#ifndef STANDALONE_SERVER
+	if (player == (Player*)mc->player) mc->gui.showAchievementToast(index);
+#endif
 }
+
+// A player's experience changed (on this game's server side): an online
+// player's client is told.
+static void experienceChanged(Player* player)
+{
+	Minecraft* mc = s_achievementGame;
+	if (!mc || !player || player == (Player*)mc->player) return;
+	if (!(mc->netCallback && mc->raknetInstance && mc->raknetInstance->isServer())) return;
+	ExperiencePacket packet(player->experienceLevel, player->experienceProgress, player->totalExperience);
+	mc->raknetInstance->send(player->owner, packet);
+}
+
+// Using a villager (PC): trade with it, if it's this machine's player
+#if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+#include "gui/screens/JavaTradeScreen.h"
+static void openTrading(Player* player, Villager* villager)
+{
+	Minecraft* mc = s_achievementGame;
+	if (!mc || !player || player != (Player*)mc->player || mc->screen) return;
+	mc->setScreen(new JavaTradeScreen(villager));
+}
+#endif
 
 void Minecraft::init()
 {
 	options.minecraft = this;
 	s_achievementGame = this;
 	Achievements::announce = announceAchievement;
+	Player::onExperienceChanged = experienceChanged;
+#if (defined(MACOS) || defined(LINUX) || defined(WIN32)) && !defined(STANDALONE_SERVER)
+	Villager::openTrading = openTrading;
+#endif
 	_supportsNonTouchscreen = !platform()->supportsTouchscreen();
 	options.initDefaultValues();
 #ifndef STANDALONE_SERVER

@@ -70,6 +70,14 @@ const ArmorItem::ArmorMaterial ArmorItem::GOLD(
 	//25
 );
 
+// (Java's netherite matches diamond's points but adds toughness, which
+// this armor maths doesn't have, so it gets more points instead:
+// 22 in all, 88% of damage blocked against diamond's 80%)
+const ArmorItem::ArmorMaterial ArmorItem::NETHERITE(
+	37,
+	3, 9, 7, 3
+);
+
 const ArmorItem::ArmorMaterial ArmorItem::DIAMOND(
 	33,
 	3, 8, 6, 3

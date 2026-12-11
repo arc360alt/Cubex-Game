@@ -127,6 +127,15 @@
     <ClCompile Include="..\..\src\client\gui\screens\JavaInventoryScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaPauseScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaFurnaceScreen.cpp" />
+    <ClCompile Include="..\..\src\client\gui\screens\JavaStatsScreen.cpp" />
+    <ClCompile Include="..\..\src\world\entity\monster\Enderman.cpp" />
+    <ClCompile Include="..\..\src\world\entity\animal\Wolf.cpp" />
+    <ClCompile Include="..\..\src\world\entity\animal\Squid.cpp" />
+    <ClCompile Include="..\..\src\world\entity\animal\Villager.cpp" />
+    <ClCompile Include="..\..\src\world\entity\item\ExperienceOrb.cpp" />
+    <ClCompile Include="..\..\src\world\level\tile\RedstoneTiles.cpp" />
+    <ClCompile Include="..\..\src\client\gui\screens\JavaTradeScreen.cpp" />
+    <ClCompile Include="..\..\src\world\item\SpawnEggItem.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaChestScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaAchievementsScreen.cpp" />
     <ClCompile Include="..\..\src\client\gui\screens\JavaCreativeScreen.cpp" />

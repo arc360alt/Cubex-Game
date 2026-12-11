@@ -53,6 +53,7 @@ public:
             setTime(getTime() + 1);
         }
 		updateSkyDarken();
+		tickWeather();
 
         for (int i = 0; i < 10 && !reEntries.empty(); i++) {
 			EntitySet::iterator it = reEntries.begin();

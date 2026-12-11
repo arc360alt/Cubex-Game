@@ -39,8 +39,8 @@ int MobSpawner::tick(Level* level, bool spawnEnemies, bool spawnFriendlies) {
 	// This code goes over the whole map one "row" at a time
 
 	// Spawn friendlies == loop over whole map, and disable Monster spawning this tick
-	if (spawnFriendlies) {
-		spawnEnemies = false;
+	if (spawnFriendlies) spawnEnemies = false;
+	if (spawnFriendlies && !level->isInfinite()) {
 		for (int i = 0; i < 256; ++i)
 			chunksToPoll.insert( std::make_pair( ChunkPos(i>>4, i&15), false) );
 
@@ -142,6 +142,8 @@ chunkLoop:
 							if (&mobCategory == &MobCategory::monster) {
 								int typeCount = level->countInstanceOfType(currentMobType.mobClassId);
 								int typeMax = (int)(1.5f * currentMobType.randomWeight * mobCategory.getMaxInstancesPerLevel()) / Biome::defaultTotalEnemyWeight;
+								// rare mobs (weight 1-2) rounded down to 0 and never spawned
+								if (typeMax < 2) typeMax = 2;
 								//LOGI("Has %d (max %d) of type: %d\n", typeCount, typeMax, currentMobType.mobClassId);
 								if (typeCount >= typeMax)
 									break;

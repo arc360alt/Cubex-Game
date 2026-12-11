@@ -7,15 +7,21 @@
 #include "../../../network/ServerSideNetworkHandler.h"
 #include "../../../network/packet/ChatPacket.h"
 #include "../../../platform/input/Keyboard.h"
+#include "../../../platform/input/Mouse.h"
+#include "../../../world/level/Level.h"
+#include "../../../world/entity/player/Player.h"
 #include "../../../SharedConstants.h"
 #include "../../../util/StringUtils.h"
 
+std::vector<std::string> ChatScreen::sent;
+
 ChatScreen::ChatScreen()
-	: textBox(NULL), caretTick(0) {
+	: textBox(NULL), caretTick(0), historyPos(-1), matchIndex(-1) {
 }
 
 ChatScreen::~ChatScreen() {
 	delete textBox;
+	minecraft->gui.chatScroll = 0;
 }
 
 void ChatScreen::init() {
@@ -38,6 +44,48 @@ void ChatScreen::setupPositions() {
 
 void ChatScreen::tick() {
 	++caretTick;
+	// the wheel scrolls back through the chat
+	const float dy = Mouse::consumeScrollY();
+	if (dy != 0) {
+		int s = minecraft->gui.chatScroll + (dy > 0 ? 3 : -3);
+		const int most = (int)minecraft->gui.guiMessages.size() * 3;
+		minecraft->gui.chatScroll = s < 0 ? 0 : (s > most ? most : s);
+	}
+}
+
+// Tab: finish the command (at the start) or player name (anywhere else)
+// being typed; again: the next one that fits
+void ChatScreen::complete() {
+	if (!textBox) return;
+	if (matchIndex >= 0 && !matches.empty()) {
+		matchIndex = (matchIndex + 1) % (int)matches.size();
+	} else {
+		const std::string text = textBox->text;
+		const size_t space = text.rfind(' ');
+		const std::string word = space == std::string::npos ? text : text.substr(space + 1);
+		completeBase = space == std::string::npos ? std::string() : text.substr(0, space + 1);
+		matches.clear();
+		std::vector<std::string> options;
+		if (completeBase.empty() && !word.empty() && word[0] == '/') {
+			static const char* COMMANDS[] = { "/help", "/list", "/op", "/deop", "/say", "/time", "/tp",
+				"/setspawn", "/gamemode", "/find", "/give", "/weather" };
+			for (unsigned i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i) options.push_back(COMMANDS[i]);
+		} else if (minecraft->level) {
+			for (unsigned i = 0; i < minecraft->level->players.size(); ++i)
+				options.push_back(minecraft->level->players[i]->name);
+		}
+		std::string lw = word;
+		for (size_t i = 0; i < lw.size(); ++i) if (lw[i] >= 'A' && lw[i] <= 'Z') lw[i] += 32;
+		for (size_t i = 0; i < options.size(); ++i) {
+			std::string lo = options[i];
+			for (size_t j = 0; j < lo.size(); ++j) if (lo[j] >= 'A' && lo[j] <= 'Z') lo[j] += 32;
+			if (lo.compare(0, lw.size(), lw) == 0) matches.push_back(options[i]);
+		}
+		if (matches.empty()) return;
+		matchIndex = 0;
+	}
+	textBox->text = completeBase + matches[matchIndex];
+	textBox->cursorPos = -1;
 }
 
 bool ChatScreen::handleBackEvent(bool isDown) {
@@ -52,6 +100,10 @@ void ChatScreen::sendMessage(bool close) {
 
 	std::string message = Util::stringTrim(textBox->text);
 	if (!message.empty()) {
+		// (Up gets it back)
+		if (sent.empty() || sent.back() != message) sent.push_back(message);
+		if (sent.size() > 100) sent.erase(sent.begin());
+		historyPos = -1;
 		if ((int)message.size() > SharedConstants::MaxChatLength)
 			message = message.substr(0, SharedConstants::MaxChatLength);
 
@@ -90,6 +142,28 @@ void ChatScreen::keyPressed(int eventKey) {
 		return;
 	}
 
+	if (eventKey == Keyboard::KEY_TAB) {
+		complete();
+		return;
+	}
+	matchIndex = -1;   // (anything else: Tab starts afresh)
+
+	// Up/Down: back and forward through what you've sent
+	if ((eventKey == Keyboard::KEY_UP || eventKey == Keyboard::KEY_DOWN) && textBox) {
+		if (sent.empty()) return;
+		if (historyPos < 0) typed = textBox->text;
+		if (eventKey == Keyboard::KEY_UP)
+			historyPos = historyPos < 0 ? (int)sent.size() - 1 : (historyPos > 0 ? historyPos - 1 : 0);
+		else if (historyPos >= 0)
+			historyPos = historyPos + 1 < (int)sent.size() ? historyPos + 1 : -1;
+		textBox->text = historyPos < 0 ? typed : sent[historyPos];
+		textBox->cursorPos = -1;
+		return;
+	}
+	// (Page Up/Down: the chat, as the wheel)
+	if (eventKey == Keyboard::KEY_PAGEUP) { minecraft->gui.chatScroll += 9; return; }
+	if (eventKey == Keyboard::KEY_PAGEDOWN) { minecraft->gui.chatScroll = minecraft->gui.chatScroll > 9 ? minecraft->gui.chatScroll - 9 : 0; return; }
+
 	if (textBox && textBox->handleEditKey(eventKey))
 		return;
 }
@@ -97,6 +171,7 @@ void ChatScreen::keyPressed(int eventKey) {
 void ChatScreen::keyboardNewChar(char inputChar) {
 	if (!textBox)
 		return;
+	matchIndex = -1;
 
 	if (inputChar >= 32 && inputChar < 127)
 		textBox->insertChar(inputChar, SharedConstants::MaxChatLength);

@@ -2,52 +2,70 @@
 #define NET_MINECRAFT_WORLD_ENTITY__MobFactory_H__
 
 #include "EntityTypes.h"
+#include <string>
 #include "animal/AnimalInclude.h"
 #include "monster/MonsterInclude.h"
 
+// Every mob there is, once: making them, and the list of them (spawn eggs
+// use it, so a mob added here gets its own egg).
+#define MOB_FACTORY_LIST(X) \
+	X(Chicken) \
+	X(Cow) \
+	X(Pig) \
+	X(Sheep) \
+	X(Wolf) \
+	X(Squid) \
+	X(Villager) \
+	X(Creeper) \
+	X(Zombie) \
+	X(Skeleton) \
+	X(Spider) \
+	X(PigZombie) \
+	X(Blaze) \
+	X(Enderman) \
+	X(EnderDragon)
+
 class MobFactory {
 public:
-    static Mob* CreateMob(int mobType, Level* level) {
-		//LOGI("Trying to create a mob with type: %d!\n", mobType);
+	// all the mob types, and their names ("PigZombie" -> "Pig Zombie")
+	static int getMobTypeCount() {
+		static const int types[] = {
+#define MOB_FACTORY_ID(Name) MobTypes::Name,
+			MOB_FACTORY_LIST(MOB_FACTORY_ID)
+#undef MOB_FACTORY_ID
+		};
+		return sizeof(types) / sizeof(types[0]);
+	}
+	static int getMobType(int i) {
+		static const int types[] = {
+#define MOB_FACTORY_ID(Name) MobTypes::Name,
+			MOB_FACTORY_LIST(MOB_FACTORY_ID)
+#undef MOB_FACTORY_ID
+		};
+		return types[i];
+	}
+	static std::string getMobName(int mobType) {
+		const char* raw = NULL;
+		switch (mobType) {
+#define MOB_FACTORY_NAME(Name) case MobTypes::Name: raw = #Name; break;
+			MOB_FACTORY_LIST(MOB_FACTORY_NAME)
+#undef MOB_FACTORY_NAME
+			default: return "Mob";
+		}
+		std::string s;
+		for (const char* c = raw; *c; ++c) {
+			if (c != raw && *c >= 'A' && *c <= 'Z') s += ' ';
+			s += *c;
+		}
+		return s;
+	}
 
+    static Mob* CreateMob(int mobType, Level* level) {
 		Mob* mob = NULL;
 		switch(mobType) {
-			// Animals
-		case MobTypes::Chicken:
-			mob = new Chicken(level);
-			break;
-		case MobTypes::Cow:
-			mob = new Cow(level);
-			break;
-			case MobTypes::Pig:
-				mob = new Pig(level);
-				break;
-			case MobTypes::Sheep:
-				mob = new Sheep(level);
-				break;
-
-			// Monsters
-			case MobTypes::Creeper:
-				mob = new Creeper(level);
-				break;
-			case MobTypes::Zombie:
-				mob = new Zombie(level);
-				break;
-			case MobTypes::Skeleton:
-				mob = new Skeleton(level);
-				break;
-			case MobTypes::Spider:
-				mob = new Spider(level);
-				break;
-			case MobTypes::PigZombie:
-				mob = new PigZombie(level);
-				break;
-			case MobTypes::Blaze:
-				mob = new Blaze(level);
-				break;
-			case MobTypes::EnderDragon:
-				mob = new EnderDragon(level);
-				break;
+#define MOB_FACTORY_CASE(Name) case MobTypes::Name: mob = new Name(level); break;
+			MOB_FACTORY_LIST(MOB_FACTORY_CASE)
+#undef MOB_FACTORY_CASE
 			default:
                 LOGE("Unknown mob type requested: %d\n", mobType);
                 break;

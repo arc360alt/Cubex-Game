@@ -200,6 +200,9 @@ public:
     static Tile* stairs_stone;
     static Tile* wallSign;
     static Tile* lever;
+    static Tile* pistonBase;
+    static Tile* pistonSticky;
+    static Tile* pistonHead;
     static Tile* pressurePlate_stone;
     static Tile* door_iron;
     static Tile* pressurePlate_wood;
@@ -224,6 +227,7 @@ public:
     static Tile* lightGem;
 	static Tile* portalTile;
 	static Tile* quartzOre;
+	static Tile* ancientDebris;
     static Tile* litPumpkin;
     static Tile* cake;
     static Tile* diode_off;

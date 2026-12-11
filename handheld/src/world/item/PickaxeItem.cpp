@@ -33,7 +33,7 @@ PickaxeItem::PickaxeItem( int id, const Tier& tier ) :   super(id, 2, tier)
 
 bool PickaxeItem::canDestroySpecial( const Tile* tile ) const
 {
-	if (tile == Tile::obsidian) return tier.getLevel() == 3;
+	if (tile == Tile::obsidian || tile == Tile::ancientDebris) return tier.getLevel() >= 3;
 	if (tile == Tile::emeraldBlock || tile == Tile::emeraldOre) return tier.getLevel() >= 2;
 	if (tile == Tile::goldBlock || tile == Tile::goldOre) return tier.getLevel() >= 2;
 	if (tile == Tile::ironBlock || tile == Tile::ironOre) return tier.getLevel() >= 1;

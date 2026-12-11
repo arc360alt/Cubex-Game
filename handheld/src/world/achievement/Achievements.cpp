@@ -8,8 +8,11 @@
 #include "../level/Level.h"
 #include "../level/tile/Tile.h"
 #include "../level/dimension/Dimension.h"
+#include <cstdio>
+#include <cstdlib>
 
 void (*Achievements::announce)(Player* player, int index) = NULL;
+const char* Achievements::CLIENT_ACHIEVEMENT = "openInventory";
 
 // The trees. (Built the first time they're asked for: the items and tiles
 // they show have to exist by then.)
@@ -21,7 +24,8 @@ const std::vector<Achievement>& Achievements::all()
 	struct Def { const char* key; const char* name; const char* desc; int tab, x, y; const char* parent; int icon, aux; };
 	const Def defs[] = {
 		// The Overworld
-		{ "mineWood",          "Getting Wood",       "Punch a tree until a block of wood pops out",        OVERWORLD,  0,  0, NULL,               Tile::treeTrunk->id, 0 },
+		{ "openInventory",     "Taking Inventory",   "Press 'E' to open your inventory",                   OVERWORLD, -2, -1, NULL,               Item::book ? Item::book->id : Tile::bookshelf->id, 0 },
+		{ "mineWood",          "Getting Wood",       "Punch a tree until a block of wood pops out",        OVERWORLD,  0,  0, "openInventory",    Tile::treeTrunk->id, 0 },
 		{ "buildWorkBench",    "Benchmarking",       "Craft a workbench with four blocks of planks",       OVERWORLD,  2,  1, "mineWood",         Tile::workBench->id, 0 },
 		{ "buildPickaxe",      "Time to Mine!",      "Use planks and sticks to make a pickaxe",            OVERWORLD,  4,  2, "buildWorkBench",   Item::pickAxe_wood->id, 0 },
 		{ "buildFurnace",      "Hot Topic",          "Construct a furnace out of eight cobblestone blocks", OVERWORLD,  3,  4, "buildPickaxe",     Tile::furnace->id, 0 },
@@ -173,4 +177,53 @@ uint64_t Achievements::load(const std::string& saved)
 		start = end + 1;
 	}
 	return bits;
+}
+
+// Statistics
+namespace PlayerStats {
+	static const char* KEYS[NUM]  = { "playTime", "walkCm", "blocksMined", "mobKills", "deaths" };
+	static const char* NAMES[NUM] = { "Time Played", "Distance Walked", "Blocks Mined", "Mobs Killed", "Deaths" };
+
+	const char* key(int stat)  { return stat >= 0 && stat < NUM ? KEYS[stat] : ""; }
+	const char* name(int stat) { return stat >= 0 && stat < NUM ? NAMES[stat] : ""; }
+
+	std::string format(int stat, int value) {
+		char buf[48];
+		if (stat == PLAY_TIME) {
+			const double minutes = value / 20.0 / 60.0;
+			if (minutes < 60) sprintf(buf, "%.1f m", minutes);
+			else if (minutes < 60 * 24) sprintf(buf, "%.2f h", minutes / 60);
+			else sprintf(buf, "%.2f d", minutes / 60 / 24);
+		} else if (stat == WALK_CM) {
+			if (value < 100000) sprintf(buf, "%.2f m", value / 100.0);
+			else sprintf(buf, "%.2f km", value / 100000.0);
+		} else {
+			sprintf(buf, "%d", value);
+		}
+		return buf;
+	}
+
+	std::string save(const int* stats) {
+		std::string out;
+		char buf[32];
+		for (int i = 0; i < NUM; ++i) {
+			sprintf(buf, "%d", stats[i]);
+			out += std::string(i ? "," : "") + KEYS[i] + "=" + buf;
+		}
+		return out;
+	}
+
+	void load(int* stats, const std::string& saved) {
+		size_t start = 0;
+		while (start < saved.size()) {
+			size_t end = saved.find(',', start);
+			if (end == std::string::npos) end = saved.size();
+			const std::string kv = saved.substr(start, end - start);
+			const size_t eq = kv.find('=');
+			if (eq != std::string::npos)
+				for (int i = 0; i < NUM; ++i)
+					if (kv.substr(0, eq) == KEYS[i]) stats[i] = atoi(kv.c_str() + eq + 1);
+			start = end + 1;
+		}
+	}
 }

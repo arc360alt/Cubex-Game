@@ -365,6 +365,7 @@ void JavaMultiplayerScreen::render(int xm, int ym, float a)
 				std::string motd = st->name.C_String();
 				font->draw(fitText(font, motd.empty() ? s.address : motd, textW), (float)tx, (float)(y + 12), GRAY);
 				renderPingBars(right - 12, y + 1, st->latencyMs);
+				renderPlayerCount(font, right - 15, y + 1, st->players, st->maxPlayers);
 			} else if (now - s.firstPingMs < 3000 && !s.ip.empty()) {
 				font->draw("Pinging...", (float)tx, (float)(y + 12), DARK_GRAY);
 			} else {
@@ -379,6 +380,7 @@ void JavaMultiplayerScreen::render(int xm, int ym, float a)
 			font->draw(fitText(font, s.name.C_String(), textW), (float)tx, (float)(y + 12), GRAY);
 			font->draw(fitText(font, s.address.ToString(true), textW), (float)tx, (float)(y + 23), DARK_GRAY);
 			renderPingBars(right - 12, y + 1, s.latencyMs);
+			renderPlayerCount(font, right - 15, y + 1, s.players, s.maxPlayers);
 		}
 	}
 	endClip();
