@@ -229,8 +229,35 @@ private:
 		// ore veins in the netherrack
 		placeVeins(rnd, blocks, Tile::goldOre->id, 8 + rnd.nextInt(6), 4, 6);
 		placeVeins(rnd, blocks, Tile::quartzOre->id, 10 + rnd.nextInt(6), 3, 8);
-		// ancient debris: a little rarer than diamonds
-		if (rnd.nextInt(4) != 0) placeVeins(rnd, blocks, Tile::ancientDebris->id, 1, 2, 3);
+		// ancient debris: lots in the netherrack by the bedrock at the bottom
+		// and the top (4 veins in each band of ~16 blocks), a few further in,
+		// hardly any in the middle
+		for (int i = 0; i < 4; ++i)
+			placeVein(rnd, blocks, Tile::ancientDebris->id, rnd.nextInt(16), 5 + rnd.nextInt(16), rnd.nextInt(16), 2 + rnd.nextInt(3));
+		for (int i = 0; i < 4; ++i)
+			placeVein(rnd, blocks, Tile::ancientDebris->id, rnd.nextInt(16), 107 + rnd.nextInt(16), rnd.nextInt(16), 2 + rnd.nextInt(3));
+		for (int i = 0; i < 4; ++i) {
+			const int y = 6 + rnd.nextInt(116);
+			const float f = (y - 64) / 58.0f;
+			if (rnd.nextFloat() < f * f)
+				placeVein(rnd, blocks, Tile::ancientDebris->id, rnd.nextInt(16), y, rnd.nextInt(16), 2 + rnd.nextInt(3));
+		}
+	}
+
+	// one vein of ore from (x, y, z), wandering, in the netherrack only
+	static void placeVein(Random& rnd, unsigned char* blocks, int ore, int x, int y, int z, int size) {
+		const int rack = Tile::netherrack->id;
+		for (int j = 0; j < size; ++j) {
+			if (x >= 0 && x < 16 && z >= 0 && z < 16 && y > 0 && y < 127) {
+				int o = x << 11 | z << 7 | y;
+				if (blocks[o] == rack) blocks[o] = (unsigned char)ore;
+			}
+			switch (rnd.nextInt(6)) {
+				case 0: x++; break; case 1: x--; break;
+				case 2: y++; break; case 3: y--; break;
+				case 4: z++; break; default: z--; break;
+			}
+		}
 	}
 
 	static void placeVeins(Random& rnd, unsigned char* blocks, int ore, int veins, int minSize, int sizeRange) {
