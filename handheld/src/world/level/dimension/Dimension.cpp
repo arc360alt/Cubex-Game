@@ -31,6 +31,23 @@ void Dimension::init( Level* level )
 	this->level = level;
 	init();
 	updateLightRamp();
+	updateLightCurves();
+}
+
+// The modern look: 0 is dark, 15 full bright (the old ramp topped out at
+// 0.9 with a 0.15 floor: flat and washed out), and the middle lifted a bit
+// the way a default gamma setting does.
+void Dimension::updateLightCurves()
+{
+	const float ambient = getAmbientLight();
+	for (int i = 0; i <= 15; i++) {
+		const float n = i / 15.0f;
+		const float r = n / (4 - 3 * n);
+		const float g = 1 - (1 - r) * (1 - r) * (1 - r) * (1 - r);
+		const float c = r + (g - r) * 0.5f;
+		skyCurve[i] = c;
+		blockCurve[i] = c * (1 - ambient) + ambient;
+	}
 }
 
 void Dimension::init()

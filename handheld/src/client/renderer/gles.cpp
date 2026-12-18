@@ -1,5 +1,7 @@
 #include "gles.h"
 
+bool g_modernLighting = false;
+
 // Un-define macros inside this translation unit so we can call real GL functions
 #if defined(__APPLE__) && !defined(MACOS)
 #undef glEnable
@@ -103,11 +105,13 @@ static const char* s_fragSrc =
 // GLSL 1.20 for macOS/Linux desktop
 static const char* s_vertSrc =
     "#version 120\n"
+    "varying vec3 v_viewPos;\n"
     "void main() {\n"
     "    gl_Position    = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "    gl_FrontColor  = gl_Color;\n"
     "    gl_TexCoord[0] = gl_MultiTexCoord0;\n"
     "    gl_FogFragCoord = abs(gl_Position.z / gl_Position.w);\n"
+    "    v_viewPos = (gl_ModelViewMatrix * gl_Vertex).xyz;\n"
     "}\n";
 
 static const char* s_fragSrc =
@@ -117,8 +121,60 @@ static const char* s_fragSrc =
     "uniform bool      useAlphaTest;\n"
     "uniform float     alphaTestRef;\n"
     "uniform bool      useFog;\n"
+    "uniform bool      terrainLight;\n"
+    "uniform vec3      skyLight;\n"
+    "uniform int       dynCount;\n"
+    "uniform vec4      dynLights[8];\n"
+    "varying vec3 v_viewPos;\n"
     "void main() {\n"
     "    vec4 color = gl_Color;\n"
+    "    if (terrainLight) {\n"
+    // rgb: (sky + block light) / 2 (with tint and shading); a: block's share
+    "        vec3 total = gl_Color.rgb * 2.0;\n"
+    "        vec3 blk = total * gl_Color.a;\n"
+    "        vec3 sky = (total - blk) * skyLight;\n"
+    // held / dropped light sources: level - distance, lit only on faces
+    // turned toward the light (so the far side of a wall stays dark)
+    "        vec3 dyn = vec3(0.0);\n"
+    "        if (dynCount > 0) {\n"
+    "            vec3 c = cross(dFdx(v_viewPos), dFdy(v_viewPos));\n"
+    "            float cl = length(c);\n"
+    "            vec3 n = cl > 1e-12 ? c / cl : -normalize(v_viewPos + vec3(0.0, 0.0, 1e-4));\n"
+    "            if (dot(n, v_viewPos) > 0.0) n = -n;\n"
+    "            float best = 0.0;\n"
+    "            for (int i = 0; i < 8; i++) {\n"
+    "                if (i >= dynCount) break;\n"
+    "                vec3 d = dynLights[i].xyz - v_viewPos;\n"
+    "                float len = length(d);\n"
+    "                float lv = dynLights[i].w - len;\n"
+    "                if (lv <= 0.0) continue;\n"
+    "                float lam = dot(n, d / max(len, 0.001));\n"
+    "                if (lam < -0.05) continue;\n"
+    "                float nl = clamp(lv / 15.0, 0.0, 1.0);\n"
+    "                float r = nl / (4.0 - 3.0 * nl);\n"
+    "                float g = 1.0 - pow(1.0 - r, 4.0);\n"
+    "                best = max(best, (r + (g - r) * 0.5) * (0.7 + 0.3 * clamp(lam, 0.0, 1.0)));\n"
+    "            }\n"
+    "            if (best > 0.0) {\n"
+    "                float m = max(total.r, max(total.g, total.b));\n"
+    "                vec3 hue = m > 0.02 ? total / m : vec3(1.0);\n"
+    "                dyn = clamp(hue * best, 0.0, 1.0);\n"
+    "                float dw = clamp(best, 0.0, 1.0);\n"
+    "                dyn *= vec3(1.0, (dw * 0.6 + 0.4) * 0.6 + 0.4, dw * dw * 0.6 + 0.4);\n"
+    "                if (!all(equal(dyn, dyn))) dyn = vec3(0.0);\n"
+    "            }\n"
+    "        }\n"
+    // block light warms as it dims, white at full (like modern lightmaps)
+    "        float w = clamp(max(blk.r, max(blk.g, blk.b)), 0.0, 1.0);\n"
+    "        blk *= vec3(1.0, (w * 0.6 + 0.4) * 0.6 + 0.4, w * w * 0.6 + 0.4);\n"
+    "        vec3 lit = min(sky + blk, vec3(1.0));\n"
+    // held / dropped light only shows where it is brighter than the light
+    // already there (so it no longer tints faces in daylight)
+    "        float bl = dot(lit, vec3(0.3, 0.59, 0.11));\n"
+    "        float dl = dot(dyn, vec3(0.3, 0.59, 0.11));\n"
+    "        if (dl > bl) lit = mix(lit, max(lit, dyn), (dl - bl) / dl);\n"
+    "        color = vec4(lit, 1.0);\n"
+    "    }\n"
     "    if (useTexture) {\n"
     "        color *= texture2D(tex, gl_TexCoord[0].xy);\n"
     "    }\n"
@@ -158,6 +214,10 @@ GLint  g_loc_useVertexColor = -1;
 GLint  g_loc_uColor       = -1;
 
 bool  g_shaderEnabled    = false;
+GLint g_loc_terrainLight = -1;
+GLint g_loc_skyLight     = -1;
+GLint g_loc_dynCount     = -1;
+GLint g_loc_dynLights    = -1;
 bool  g_texture2DEnabled = false;
 bool  g_alphaTestEnabled = false;
 float g_alphaTestRef     = 0.1f;
@@ -239,6 +299,10 @@ void shaderInit() {
     g_loc_alphaTestRef = glGetUniformLocation(g_shader_program, "alphaTestRef");
     g_loc_useFog       = glGetUniformLocation(g_shader_program, "useFog");
     g_loc_tex          = glGetUniformLocation(g_shader_program, "tex");
+    g_loc_terrainLight = glGetUniformLocation(g_shader_program, "terrainLight");
+    g_loc_skyLight     = glGetUniformLocation(g_shader_program, "skyLight");
+    g_loc_dynCount     = glGetUniformLocation(g_shader_program, "dynCount");
+    g_loc_dynLights    = glGetUniformLocation(g_shader_program, "dynLights");
 #endif
 
     // Bind shader and seed all uniforms
@@ -261,7 +325,38 @@ void shaderInit() {
     if (g_loc_fogDensity >= 0) glUniform1f(g_loc_fogDensity, g_fogDensity);
 #endif
 
+    if (g_loc_terrainLight >= 0) glUniform1i(g_loc_terrainLight, 0);
+    if (g_loc_skyLight     >= 0) glUniform3f(g_loc_skyLight, 1, 1, 1);
+    g_modernLighting = g_loc_terrainLight >= 0 && g_loc_skyLight >= 0;
+
     LOGI("[shader] compiled and active (program=%u)\n", g_shader_program);
+}
+
+void shaderSetTerrainLight(bool on) {
+    if (g_shaderEnabled && g_loc_terrainLight >= 0) glUniform1i(g_loc_terrainLight, on ? 1 : 0);
+}
+
+void shaderSetDynamicLights(const float* rel, int count) {
+    if (!g_shaderEnabled || g_loc_dynCount < 0) return;
+    if (count > 8) count = 8;
+    // camera-relative world positions -> view space (the chunks are drawn
+    // through this same modelview, before their own translate)
+    float m[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
+    float out[32];
+    for (int i = 0; i < count; i++) {
+        const float x = rel[i*4], y = rel[i*4+1], z = rel[i*4+2];
+        out[i*4]   = m[0]*x + m[4]*y + m[8]*z  + m[12];
+        out[i*4+1] = m[1]*x + m[5]*y + m[9]*z  + m[13];
+        out[i*4+2] = m[2]*x + m[6]*y + m[10]*z + m[14];
+        out[i*4+3] = rel[i*4+3];
+    }
+    if (count > 0 && g_loc_dynLights >= 0) glUniform4fv(g_loc_dynLights, count, out);
+    glUniform1i(g_loc_dynCount, count);
+}
+
+void shaderSetSkyLight(float r, float g, float b) {
+    if (g_shaderEnabled && g_loc_skyLight >= 0) glUniform3f(g_loc_skyLight, r, g, b);
 }
 
 // ---------------------------------------------------------------------------
@@ -428,6 +523,10 @@ void glFogx_shader(GLenum pname, GLint param) {
     }
 }
 
+#else
+void shaderSetTerrainLight(bool on) {}
+void shaderSetSkyLight(float r, float g, float b) {}
+void shaderSetDynamicLights(const float* rel, int count) {}
 #endif // shader platforms
 
 static const float __glPi = 3.14159265358979323846f;

@@ -130,10 +130,14 @@ public:
     int getHeightmap(int x, int z);
 	BiomeSource* getBiomeSource();
 	Biome* getBiome(int x, int z);
+	bool getClimate(int x, int z, float& temperature, float& downfall);
 
 	int getRawBrightness(int x, int y, int z);
 	int getRawBrightness(int x, int y, int z, bool propagate);
     float getBrightness(int x, int y, int z);
+    // light (0-15) from held / dropped light sources at a spot; set by the
+    // client, null on the server
+    static float (*dynamicLightAt)(const Level* level, float x, float y, float z);
     int getBrightness(const LightLayer& layer, int x, int y, int z);
     void setBrightness(const LightLayer& layer, int x, int y, int z, int brightness);
     void updateLightIfOtherThan(const LightLayer& layer, int x, int y, int z, int expected);
@@ -167,6 +171,9 @@ public:
 
     bool isDay();
     float getTimeOfDay(float a);
+    // how strong daylight is now, 0.15 (night) to 1 (noon), smoothly, less
+    // in rain and storms, more in a lightning flash
+    float getSkyLightFactor(float a);
 
 	float getSunAngle(float a);
 	int getSkyDarken(float a);
@@ -338,6 +345,10 @@ public:
 	bool isThundering() const;
 	bool isSnowyAt(int x, int z);
 	bool isRainingAt(int x, int y, int z);   // rain (not snow) falls on this spot
+	// the lowest y rain and snow reach in a column: just above the highest
+	// block that blocks movement, or liquid (stairs, slabs, glass, leaves and
+	// fences count, unlike the light heightmap)
+	int getPrecipitationTop(int x, int z);
 	// Server: set the weather for this many ticks (0: a random while)
 	void setWeather(bool rain, bool thunder, int ticks);
 	// Client: what the server says

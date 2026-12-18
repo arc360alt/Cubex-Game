@@ -483,6 +483,21 @@ int Player::getScore() {
     return score;
 }
 
+void Player::swapOffhand() {
+	ItemInstance* sel = inventory->getSelected();
+	const ItemInstance main = (sel && !sel->isNull() && sel->count > 0) ? *sel : ItemInstance();
+	if (hasOffhand()) {
+		inventory->giveItemToSelectedSlot(offhand);
+		// (no room to put it: leave both where they are)
+		ItemInstance* now = inventory->getSelected();
+		if (!now || now->isNull() || now->id != offhand.id) return;
+	} else {
+		if (main.isNull()) return;
+		inventory->clearSlot(inventory->selected);
+	}
+	offhand = main;
+}
+
 void Player::die(Entity* source) {
 	super::die(source);
 	if (!level->isClientSide) {
@@ -647,6 +662,9 @@ void Player::readAdditionalSaveData(CompoundTag* entityTag) {
 	if (entityTag->contains("Armor", Tag::TAG_List)) {
 		loadArmor(armor, entityTag->getList("Armor"));
 	}
+	offhand = ItemInstance();
+	if (entityTag->contains("Offhand"))
+		offhand.load(entityTag->getCompound("Offhand"));
 
     dimension = entityTag->getInt("Dimension");
 	if (entityTag->contains("Achievements")) achievements = Achievements::load(entityTag->getString("Achievements"));
@@ -704,6 +722,8 @@ void Player::addAdditonalSaveData(CompoundTag* entityTag) {
 
 	ListTag* armorTag = saveArmor(armor);
 	entityTag->put("Armor", armorTag);
+	if (hasOffhand())
+		entityTag->put("Offhand", offhand.save(new CompoundTag()));
 
 	entityTag->putInt("Dimension", dimension);
 	entityTag->putString("Achievements", Achievements::save(achievements));

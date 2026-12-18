@@ -45,7 +45,11 @@ void Options::initDefaultValues() {
 	anaglyph3d = false;
 	limitFramerate = false;
 	fancyGraphics = true;//false;
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	ambientOcclusion = true;   // smooth lighting, as modern versions have it on
+#else
 	ambientOcclusion = false;
+#endif
 	if(minecraft->supportNonTouchScreen())
 		useTouchScreen = false;
 	else
@@ -82,7 +86,8 @@ void Options::initDefaultValues() {
 
 	keyZoom         = KeyMapping("key.zoom",         Keyboard::KEY_X);
 	keyPerspective  = KeyMapping("key.perspective",  Keyboard::KEY_T);
-	keyFly          = KeyMapping("key.fly",          Keyboard::KEY_F);
+	keyFly          = KeyMapping("key.fly",          'V');   // (F is the offhand, as in Java)
+	keyOffhand      = KeyMapping("key.swapOffhand",  Keyboard::KEY_F);
 	keyPlayerList   = KeyMapping("key.playerlist",   Keyboard::KEY_R);
 	keyMap          = KeyMapping("key.map",          Keyboard::KEY_M);
 	keyHideGui      = KeyMapping("key.hidegui",      Keyboard::KEY_F1);
@@ -468,6 +473,8 @@ void Options::update()
 				if (key == binds[b].mapping->name) readInt(value, binds[b].mapping->key);
 		}
 	}
+	// (saved settings from before the offhand had flying on F too)
+	if (keyFly.key == keyOffhand.key) keyFly.key = 'V';
     
 #ifdef __APPLE__
 //    if (minecraft->isSuperFast()) {
@@ -494,6 +501,7 @@ std::vector<Options::KeyBinding> Options::keyBindings()
 		{ &keyBuild,        "Open Inventory",     "Inventory" },
 		{ &keyCraft,        "Open Crafting",      "Inventory" },
 		{ &keyDrop,         "Drop Selected Item", "Inventory" },
+		{ &keyOffhand,      "Swap Item With Offhand", "Inventory" },
 		{ &keyHotbar[0],    "Hotbar Slot 1",      "Inventory" },
 		{ &keyHotbar[1],    "Hotbar Slot 2",      "Inventory" },
 		{ &keyHotbar[2],    "Hotbar Slot 3",      "Inventory" },

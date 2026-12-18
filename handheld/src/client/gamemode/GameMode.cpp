@@ -97,7 +97,7 @@ bool GameMode::useItemOn(Player* player, Level* level, ItemInstance* item, int x
 	// item they said they used, which the server's found in their inventory -
 	// its idea of their selected slot can be behind theirs, and a log got
 	// placed instead of the sapling they were holding)
-	if (!item || player == (Player*)minecraft->player)
+	if (!item || (player == (Player*)minecraft->player && item != &player->offhand))
 		item = player->inventory->getSelected();
 	if(level->isClientSide) {
 		UseItemPacket packet(x, y, z, face, item, player->entityId, clickX, clickY, clickZ);

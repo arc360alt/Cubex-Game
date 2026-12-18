@@ -57,6 +57,11 @@ public:
 private:
 	void translateToPos();
 	void rebuildImpl(Tesselator& t, bool cpuOnly);
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// (PC lighting) mesh with sky light only, then block light only, and
+	// fold the second into the first's vertex colours (see gles.h)
+	void rebuildTwoPass(Tesselator& t, bool cpuOnly);
+#endif
 public:
 	Level* level;
 

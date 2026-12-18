@@ -46,11 +46,25 @@ void HumanoidMobRenderer::syncSkinIs64(bool is64) {
 }
 
 void HumanoidMobRenderer::additionalRendering(Mob* mob, float a) {
+	// the right hand's item, then (a player's) the off hand's in the left
+	for (int hand = 0; hand < 2; ++hand) {
 	ItemInstance* item = mob->getCarriedItem();
+	if (hand == 1) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		item = (mob->isPlayer() && ((Player*)mob)->hasOffhand()) ? &((Player*)mob)->offhand : NULL;
+#else
+		item = NULL;
+#endif
+	}
 	if (item != NULL && item->count > 0) {
 		glPushMatrix2();
-		humanoidModel->arm0.translateTo(1 / 16.0f);
-		glTranslatef2(-1.0f / 16.0f, 7.0f / 16.0f, 1.0f / 16.0f);
+		if (hand == 0) {
+			humanoidModel->arm0.translateTo(1 / 16.0f);
+			glTranslatef2(-1.0f / 16.0f, 7.0f / 16.0f, 1.0f / 16.0f);
+		} else {
+			humanoidModel->arm1.translateTo(1 / 16.0f);
+			glTranslatef2(1.0f / 16.0f, 7.0f / 16.0f, 1.0f / 16.0f);
+		}
 
 		if (item->id < 256 && TileRenderer::canRender(Tile::tiles[item->id]->getRenderShape())) {
 			float s = 8.0f / 16.0f;
@@ -82,6 +96,7 @@ void HumanoidMobRenderer::additionalRendering(Mob* mob, float a) {
 		}
 		entityRenderDispatcher->itemInHandRenderer->renderItem(mob, item);
 		glPopMatrix2();
+	}
 	}
 }
 

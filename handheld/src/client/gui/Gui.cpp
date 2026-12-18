@@ -175,6 +175,13 @@ void Gui::render(float a, bool mouseFree, int xMouse, int yMouse) {
 }
 
 int Gui::getSlotIdAt(int x, int y) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// Desktop: the hotbar isn't touched (keys and the scroll wheel pick a
+	// slot, Q drops). The hidden, grabbed mouse pointer could rest over the
+	// hotbar, so left clicks picked that slot and holding one dropped it.
+	(void) x; (void) y;
+	return -1;
+#endif
 	int screenWidth = (int)(minecraft->width * InvGuiScale);
 	int screenHeight = (int)(minecraft->height * InvGuiScale);
 	x = (int)(x * InvGuiScale);
@@ -1100,6 +1107,15 @@ void Gui::renderToolBar( float a, int ySlot, const int screenWidth ) {
 		fill(x, ySlot+16-yy, x+16, ySlot+16, color);
 	}
 	blit(xBase-1 + 20*inventory->selected, yBase - 1, 0, 22, 24, 22);
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// the off hand's slot, left of the hotbar (only while it holds something)
+	const bool showOffhand = minecraft->player->hasOffhand();
+	const int offX = xBase - 29;
+	if (showOffhand) {
+		blit(offX, yBase, 0, 0, 21, 22);
+		blit(offX + 21, yBase, 180, 0, 2, 22);
+	}
+#endif
 	glColor4f2(1, 1, 1, 1);
 
 	// Flash a slot background
@@ -1126,6 +1142,10 @@ void Gui::renderToolBar( float a, int ySlot, const int screenWidth ) {
 		renderSlot(i, (int)x, ySlot, a);
 		x += 20;
 	}
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	if (showOffhand)
+		ItemRenderer::renderGuiItem(minecraft->font, minecraft->textures, &minecraft->player->offhand, (float)(offX + 3), (float)ySlot, true);
+#endif
 	_inventoryNeedsUpdate = false;
 	//_inventoryRc = t.end(_inventoryRc.vboId);
 
@@ -1150,6 +1170,10 @@ void Gui::renderToolBar( float a, int ySlot, const int screenWidth ) {
 		ItemRenderer::renderGuiItemDecorations(minecraft->player->inventory->getItem(i), x, (float)ySlot);
 		x += 20;
 	}
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	if (showOffhand)
+		ItemRenderer::renderGuiItemDecorations(&minecraft->player->offhand, (float)(offX + 3), (float)ySlot);
+#endif
 	t.endOverrideAndDraw();
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_TEXTURE_2D);
@@ -1172,6 +1196,10 @@ void Gui::renderToolBar( float a, int ySlot, const int screenWidth ) {
 				renderSlotText(item, k*x, k*ySlot + 1, true, true);
 			x += 20;
 		}
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		if (showOffhand)
+			renderSlotText(&minecraft->player->offhand, k*(offX + 3), k*ySlot + 1, true, true);
+#endif
 	}
 	glPopMatrix2();
 }

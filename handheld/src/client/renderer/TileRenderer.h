@@ -29,6 +29,12 @@ public:
     bool tesselateDustInWorld(Tile* tt, int x, int y, int z);
     bool tesselateLeverInWorld(Tile* tt, int x, int y, int z);
     bool tesselateDiodeInWorld(Tile* tt, int x, int y, int z);
+    // Grass sides, the modern way: the side texture as it is, then the grey
+    // grass-edge overlay (terrain slot 38) over it in the biome's grass
+    // colour, so the sides change with the biome like the top. (Drawn in
+    // the alpha-test layer, a hair out from the side.)
+    bool tesselateGrassOverlay(int x, int y, int z);
+    static const int GRASS_SIDE_OVERLAY = 38;
     bool tesselatePistonInWorld(Tile* tt, int x, int y, int z);
     void tesselateFacingBox(Tile* tt, int x, int y, int z, int facing, float tilt,
                             float x0, float y0, float z0, float x1, float y1, float z1,
@@ -78,6 +84,8 @@ private:
 	int fixedTexture;
 	bool xFlipTexture;
 	bool uvRotateTexture;
+	// drawing grass sides' overlay (see tesselateGrassOverlay)
+	bool grassOverlay;
 	bool noCulling;
 
 	bool applyAmbienceOcclusion;

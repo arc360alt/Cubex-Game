@@ -28,6 +28,7 @@ public:
 	bool isValidSpawn(int x, int z) { return false; }
 	bool mayRespawn() { return false; }
 
+	float getAmbientLight() { return 0.22f; }
 protected:
 	void updateLightRamp() {
 		// unlit nether caverns are dim but readable (the overworld's darkest is 0.15)

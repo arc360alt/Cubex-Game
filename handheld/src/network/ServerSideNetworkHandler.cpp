@@ -1271,6 +1271,9 @@ void ServerSideNetworkHandler::handle(const RakNet::RakNetGUID& source, UseItemP
 			ItemInstance* sel = inv ? inv->getSelected() : NULL;
 			if (sel && !sel->isNull() && sel->count > 0 && sel->id == item->id && (!byData || sel->getAuxValue() == item->getAuxValue()))
 				held = sel;
+			// (or in their off hand)
+			if (!held && player->hasOffhand() && player->offhand.id == item->id && (!byData || player->offhand.getAuxValue() == item->getAuxValue()))
+				held = &player->offhand;
 			for (int i = 0; inv && !held && i < inv->getContainerSize(); ++i) {
 				ItemInstance* it = inv->getItem(i);
 				if (it && !it->isNull() && it->count > 0 && it->id == item->id && (!byData || it->getAuxValue() == item->getAuxValue()))
@@ -1399,7 +1402,9 @@ void ServerSideNetworkHandler::handle( const RakNet::RakNetGUID& source, SendInv
 			}
 		}
 
+		if (packet->hasOffhandData) p->offhand = packet->offhand;
 		if ((packet->extra & SendInventoryPacket::ExtraDrop) != 0) {
+			p->offhand = ItemInstance();   // (their game drops it itself)
 			p->inventory->dropAll(false);
             //@todo @armor : Drop armor
 		}

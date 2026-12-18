@@ -22,6 +22,7 @@
 #include "../network/ServerSideNetworkHandler.h"
 #include "../network/packet/AchievementsPacket.h"
 #include "../network/packet/ExperiencePacket.h"
+#include "../network/packet/SendInventoryPacket.h"
 #include "../world/achievement/Achievements.h"
 //#include "../network/Packet.h"
 #include "../world/entity/player/Inventory.h"
@@ -860,6 +861,16 @@ void Minecraft::tickInput() {
 					continue;
 				}
 
+			#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+				if (!screen && key == options.keyOffhand.key && level && player) {
+					player->swapOffhand();
+					if (isOnlineClient()) {
+						SendInventoryPacket packet(player, false);
+						raknetInstance->send(packet);
+					}
+					continue;
+				}
+			#endif
 				if (!screen && key == options.keyDrop.key && level) {
 					ItemInstance* selectedItem = player->inventory->getSelected();
 					if (selectedItem && !selectedItem->isNull() && selectedItem->count > 0) {
@@ -1252,11 +1263,36 @@ void Minecraft::handleBuildAction(BuildActionIntention* action) {
 			if (item && item->count <= 0) {
 				player->inventory->clearSlot(player->inventory->selected);
 			}
+		#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+			// nothing came of the main hand: the off hand has a go (a torch
+			// or blocks there get placed, as in Java)
+			else if (mayUse && player->hasOffhand()) {
+				if (gameMode->useItemOn(player, level, &player->offhand, x, y, z, face, hitResult.pos)) {
+					mayUse = false;
+					player->swing();
+				}
+				if (player->offhand.count <= 0) player->offhand = ItemInstance();
+			}
+		#endif
 			//} else if (item && item->count != oldCount) {
 			//	  gameRenderer->itemInHandRenderer->itemPlaced();
 			//}
 		}
 	}
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// an empty main hand: use the off hand's item in the air (a snowball,
+	// an ender pearl - not food or bows, which go by the main hand)
+	if (mayUse && action->isInteract() && player->hasOffhand() && !player->isUsingItem()) {
+		ItemInstance* main = player->inventory->getSelected();
+		Item* oi = player->offhand.getItem();
+		if ((!main || main->isNull() || main->count <= 0) && oi && oi->getUseDuration(&player->offhand) == 0) {
+			if (gameMode->useItem(player, level, &player->offhand))
+				gameRenderer->itemInHandRenderer->itemUsed();
+			if (player->offhand.count <= 0) player->offhand = ItemInstance();
+			mayUse = false;
+		}
+	}
+#endif
 	if (mayUse && action->isInteract()) {
 		ItemInstance* item = player->inventory->getSelected();
 		if (item && !player->isUsingItem()) {

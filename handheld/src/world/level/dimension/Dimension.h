@@ -50,9 +50,16 @@ public:
 	bool ultraWarm;
 	bool hasCeiling;
 	float brightnessRamp[16];//Level::MAX_BRIGHTNESS + 1];
+	// PC lighting (sky and block light kept apart and mixed in the shader):
+	// how bright each light level is, sky (no ambient) and block (with this
+	// dimension's ambient light, so unlit places aren't pitch black)
+	float skyCurve[16];
+	float blockCurve[16];
+	virtual float getAmbientLight() { return 0.03f; }
+	void updateLightCurves();
 	int id;
 protected:
-	static const long fogColor = 0x003070ff; // fully transparent
+	static const long fogColor = 0x00c0d8ff;   // a pale sky blue (the sky itself is deeper)
 	float sunriseCol[4];
 };
 

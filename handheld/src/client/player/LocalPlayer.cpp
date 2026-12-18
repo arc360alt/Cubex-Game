@@ -461,9 +461,13 @@ void LocalPlayer::die(Entity* source)
 		minecraft->raknetInstance->send(packet);
 	}
 	inventory->dropAll(level->isClientSide);
+	if (hasOffhand()) {
+		drop(new ItemInstance(offhand), true);
+		offhand = ItemInstance();
+	}
 	for (int i = 0; i < NUM_ARMOR; ++i) {
 		ItemInstance* item = getArmor(i);
-		if (!ItemInstance::isArmorItem(item)) return;
+		if (!ItemInstance::isArmorItem(item)) continue;   // (was return: an empty slot skipped dying properly)
 
 		drop(new ItemInstance(*item), true);
 		setArmor(i, NULL);

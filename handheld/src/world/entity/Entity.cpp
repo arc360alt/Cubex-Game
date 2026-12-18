@@ -365,7 +365,7 @@ void Entity::move(float xa, float ya, float za) {
         burn(1);
         if (!water) {
             onFire++;
-            if (onFire == 0) onFire = 20 * 15;
+            if (onFire == 0) onFire = 20 * 8; // Java: 8 s from a fire block
         }
     } else {
         if (onFire <= 0) {
@@ -825,7 +825,7 @@ void Entity::lavaHurt() {
     if (fireImmune) {
     } else {
         hurt(NULL, 4);
-        onFire = 30 * SharedConstants::TicksPerSecond;
+        onFire = 15 * SharedConstants::TicksPerSecond; // Java: 15 s, same on every difficulty
     }
 }
 

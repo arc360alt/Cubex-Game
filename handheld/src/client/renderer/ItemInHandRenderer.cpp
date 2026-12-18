@@ -389,6 +389,26 @@ void ItemInHandRenderer::render( float a )
 		playerRenderer->renderHand();
 		glPopMatrix2();
 	}
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// the off hand's item, low on the left
+	if (player->hasOffhand()) {
+		const float d = 0.8f;
+		glColor4f2(br, br, br, 1);
+		glPushMatrix2();
+		glTranslatef2(-0.7f * d, -0.65f * d, -0.9f * d);
+		glRotatef2(45, 0, 1, 0);
+		const float ss = 0.4f;
+		glScalef2(ss, ss, ss);
+		if (player->offhand.getItem() && player->offhand.getItem()->isMirroredArt())
+			glRotatef2(180, 0, 1, 0);
+		glEnableClientState2(GL_VERTEX_ARRAY);
+		glEnableClientState2(GL_TEXTURE_COORD_ARRAY);
+		renderItem(player, &player->offhand);
+		glDisableClientState2(GL_VERTEX_ARRAY);
+		glDisableClientState2(GL_TEXTURE_COORD_ARRAY);
+		glPopMatrix2();
+	}
+#endif
 	//glDisable2(GL_RESCALE_NORMAL);
 	//Lighting.turnOff();
 	//w.stop();

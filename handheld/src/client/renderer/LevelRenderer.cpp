@@ -1,4 +1,5 @@
 #include "LevelRenderer.h"
+#include "../../world/level/dimension/Dimension.h"
 
 #include "DirtyChunkSorter.h"
 #include "DistanceChunkSorter.h"
@@ -17,6 +18,10 @@
 #include "entity/EntityRenderDispatcher.h"
 #include "../model/HumanoidModel.h"
 #include <chrono>
+#include <algorithm>
+#include <memory>
+#include <cstring>
+#include "../../world/level/Region.h"
 
 #include "GameRenderer.h"
 #include "../../AppPlatform.h"
@@ -26,6 +31,159 @@
 #include "../particle/BreakingItemParticle.h"
 
 #include "../../client/player/LocalPlayer.h"
+#include "../../world/entity/item/ItemEntity.h"
+#include "../../world/entity/player/Inventory.h"
+#include "../../world/item/Item.h"
+#include "../../world/level/tile/Tile.h"
+
+// ---------------------------------------------------------------------------
+// Dynamic lights: torches and other glowing things held (either hand) or
+// lying on the ground light up their surroundings without being placed.
+// Desktop only. The light spreads the way placed block light does (stopped
+// by solid blocks) and the chunks around it are re-meshed with it as extra
+// block light when it moves to another block, so it looks exactly like a
+// placed torch: biome colours, smooth lighting and the warm light colour.
+// Level::dynamicLightAt lights mobs and items standing near one.
+// ---------------------------------------------------------------------------
+namespace {
+	struct DynKey { int x, y, z, level; };
+	const int MAX_DYN_LIGHTS = 8;
+	std::vector<DynKey> s_dynKeys;
+	std::shared_ptr<const DynLightField> s_dynField;
+	const Level* s_dynLevel = 0;
+	int s_dynFrames = 0;
+
+	int itemLight(const ItemInstance* it) {
+		if (!it || it->isNull() || it->count <= 0) return 0;
+		const int id = it->id;
+		if (id > 0 && id < 256 && Tile::tiles[id]) return Tile::lightEmission[id];
+		return 0;
+	}
+
+	float dynamicLightAt(const Level* level, float x, float y, float z) {
+		if (level != s_dynLevel || !s_dynField) return 0;
+		return (float) s_dynField->at(Mth::floor(x), Mth::floor(y), Mth::floor(z));
+	}
+
+	// flood fill like block light: -1 per block, more through water etc.,
+	// nothing into solid blocks
+	void spreadLight(Level* level, DynLightField::Light& l) {
+		const int S = DynLightField::S, R = DynLightField::R;
+		memset(l.v, 0, sizeof(l.v));
+		std::vector<int> queue;
+		queue.reserve(4096);
+		const int c = (R * S + R) * S + R;
+		l.v[c] = (unsigned char) l.level;
+		queue.push_back(c);
+		static const int dirs[6][3] = { {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1} };
+		for (size_t q = 0; q < queue.size(); q++) {
+			const int i = queue[q];
+			const int cur = l.v[i];
+			if (cur <= 1) continue;
+			const int dx = i % S, dz = (i / S) % S, dy = i / (S * S);
+			for (int d = 0; d < 6; d++) {
+				const int nx = dx + dirs[d][0], ny = dy + dirs[d][1], nz = dz + dirs[d][2];
+				if (nx < 0 || ny < 0 || nz < 0 || nx >= S || ny >= S || nz >= S) continue;
+				const int wy = l.y - R + ny;
+				if (wy < 0 || wy >= Level::DEPTH) continue;
+				const int id = level->getTile(l.x - R + nx, wy, l.z - R + nz);
+				int dec = Tile::lightBlock[id];
+				if (dec < 1) dec = 1;
+				const int nv = cur - dec;
+				const int ni = (ny * S + nz) * S + nx;
+				if (nv > l.v[ni]) { l.v[ni] = (unsigned char) nv; queue.push_back(ni); }
+			}
+		}
+	}
+
+	bool sameKeys(const std::vector<DynKey>& a, const std::vector<DynKey>& b) {
+		if (a.size() != b.size()) return false;
+		for (size_t i = 0; i < a.size(); i++)
+			if (a[i].x != b[i].x || a[i].y != b[i].y || a[i].z != b[i].z || a[i].level != b[i].level) return false;
+		return true;
+	}
+}
+
+static void updateDynamicLights(LevelRenderer* lr, Level* level, Mob* camera) {
+	if (level != s_dynLevel) {
+		s_dynLevel = level;
+		s_dynKeys.clear();
+		s_dynField.reset();
+		Region::setDynField(s_dynField);
+	}
+	if (!level || !camera) return;
+	Level::dynamicLightAt = &dynamicLightAt;
+
+	// the light sources now, nearest first, at most 8
+	struct Cand { DynKey k; float d; };
+	std::vector<Cand> cands;
+	for (unsigned i = 0; i < level->entities.size(); i++) {
+		Entity* e = level->entities[i];
+		if (!e || e->removed) continue;
+		int lv = 0;
+		float ly = e->y;
+		if (e->isItemEntity()) {
+			lv = itemLight(&((ItemEntity*) e)->item);
+			ly = e->y + 0.2f;
+		} else if (e->isPlayer()) {
+			Player* p = (Player*) e;
+			const int a1 = p->inventory ? itemLight(p->inventory->getSelected()) : 0;
+			const int a2 = itemLight(&p->offhand);
+			lv = a1 > a2 ? a1 : a2;
+			ly = e->y - p->heightOffset + p->bbHeight * 0.75f;   // about head height
+		}
+		if (lv <= 0) continue;
+		const float dx = e->x - camera->x, dy = e->y - camera->y, dz = e->z - camera->z;
+		const float d = dx*dx + dy*dy + dz*dz;
+		if (d > 96 * 96) continue;
+		Cand c = { { Mth::floor(e->x), Mth::floor(ly), Mth::floor(e->z), lv }, d };
+		cands.push_back(c);
+	}
+	std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
+	if (cands.size() > (size_t) MAX_DYN_LIGHTS) cands.resize(MAX_DYN_LIGHTS);
+	std::vector<DynKey> keys;
+	for (size_t i = 0; i < cands.size(); i++) keys.push_back(cands[i].k);
+	std::sort(keys.begin(), keys.end(), [](const DynKey& a, const DynKey& b) {
+		if (a.x != b.x) return a.x < b.x;
+		if (a.y != b.y) return a.y < b.y;
+		if (a.z != b.z) return a.z < b.z;
+		return a.level < b.level;
+	});
+
+	// redo it when a light moves to another block, and now and then anyway
+	// (to catch blocks placed or broken around a light standing still)
+	const bool moved = !sameKeys(keys, s_dynKeys);
+	if (!moved && (keys.empty() || ++s_dynFrames < 30)) return;
+	s_dynFrames = 0;
+
+	std::shared_ptr<DynLightField> f(new DynLightField());
+	f->count = (int) keys.size();
+	for (int i = 0; i < f->count; i++) {
+		DynLightField::Light& l = f->lights[i];
+		l.x = keys[i].x; l.y = keys[i].y; l.z = keys[i].z; l.level = keys[i].level;
+		spreadLight(level, l);
+	}
+	if (!moved) {
+		bool same = s_dynField && s_dynField->count == f->count;
+		for (int i = 0; same && i < f->count; i++)
+			same = memcmp(s_dynField->lights[i].v, f->lights[i].v, sizeof(f->lights[i].v)) == 0;
+		if (same) return;
+	}
+
+	// re-mesh around the old lights and the new ones
+	const int R = DynLightField::R;
+	for (size_t i = 0; i < s_dynKeys.size(); i++) {
+		const DynKey& k = s_dynKeys[i];
+		lr->setDirty(k.x - R, k.y - R, k.z - R, k.x + R, k.y + R, k.z + R);
+	}
+	for (size_t i = 0; i < keys.size(); i++) {
+		const DynKey& k = keys[i];
+		lr->setDirty(k.x - R, k.y - R, k.z - R, k.x + R, k.y + R, k.z + R);
+	}
+	s_dynKeys = keys;
+	s_dynField = f;
+	Region::setDynField(s_dynField);
+}
 
 #ifdef GFX_SMALLER_CHUNKS
 /* static */ const int LevelRenderer::CHUNK_SIZE = 8;
@@ -830,6 +988,46 @@ int LevelRenderer::renderChunks( int from, int to, int layer, float alpha )
 
 void LevelRenderer::renderSameAsLast( int layer, float alpha )
 {
+	if (g_modernLighting && level) {
+		// daylight's colour now: white at noon, warmer at sunrise and sunset,
+		// dim and blue at night (the world itself is never re-meshed for it)
+		float r = 1, g = 1, b = 1;
+		if (!level->dimension->hasCeiling) {
+			const float f = level->getSkyLightFactor(alpha);
+			const float d = (f - 0.15f) / 0.85f;
+			const float day = d < 0 ? 0 : d > 1 ? 1 : d;
+			const float warm = 4 * day * (1 - day) * 0.15f;
+			r = f * (0.55f + 0.45f * day) * (1 + warm * 0.6f);
+			g = f * (0.65f + 0.35f * day);
+			b = f * (1 - warm * 0.5f);
+		}
+		shaderSetSkyLight(r, g, b);
+		if (layer == 0) updateDynamicLights(this, level, mc->cameraTargetPlayer);
+		shaderSetDynamicLights(0, 0);
+		shaderSetTerrainLight(true);
+		renderListOffset(layer);
+		shaderSetTerrainLight(false);
+		return;
+	}
+	renderListOffset(layer);
+}
+
+// The grass sides' biome-coloured overlay (alpha-test layer) sits a hair in
+// front of the plain side; far away the depth buffer can't tell them apart
+// and they flickered (the untinted side showing through). A polygon offset
+// scales with distance and keeps that layer in front.
+void LevelRenderer::renderListOffset(int layer)
+{
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	if (layer == 1) {
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(-1.0f, -4.0f);
+		renderList.render();
+		glPolygonOffset(0.0f, 0.0f);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		return;
+	}
+#endif
 	renderList.render();
 }
 
@@ -1142,6 +1340,8 @@ void LevelRenderer::cull( Culler* culler, float a )
 
 void LevelRenderer::skyColorChanged()
 {
+	// (PC lighting mixes daylight in the shader: nothing to re-mesh)
+	if (g_modernLighting) return;
 	for (int i = 0; i < chunksLength; i++) {
 		if (chunks[i]->skyLit) {
 			if (!chunks[i]->isDirty()) {

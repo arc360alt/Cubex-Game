@@ -250,6 +250,13 @@ private:
 	bool allPlayersSleeping;
 
     ItemInstance armor[NUM_ARMOR];
+public:
+    // the item in the off (left) hand; swapped with the selected one (F)
+    ItemInstance offhand;
+    bool hasOffhand() const { return !offhand.isNull() && offhand.count > 0; }
+    // swap the selected hotbar item and the offhand one
+    void swapOffhand();
+private:
 	//FishingHook fishing = NULL;
 	void updateSkinTexture(const std::string& skinPath) {
 		if (!skinPath.empty())

@@ -159,6 +159,7 @@ public:
 	KeyMapping keyZoom;
 	KeyMapping keyPerspective;
 	KeyMapping keyFly;
+	KeyMapping keyOffhand;   // swap the selected item with the offhand one
 	KeyMapping keyPlayerList;
 	KeyMapping keyMap;
 	KeyMapping keyHideGui;

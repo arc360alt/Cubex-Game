@@ -825,6 +825,32 @@ void GameRenderer::tick(int nTick, int maxTick) {
     float brr = mc->level->getBrightness(	Mth::floor(mc->cameraTargetPlayer->x),
 											Mth::floor(mc->cameraTargetPlayer->y),
 											Mth::floor(mc->cameraTargetPlayer->z));
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+    // Sky light only, and the brightest of the blocks around the head: the
+    // single block at eye level is solid when jumping into a low ceiling
+    // (reads as 0 and greyed the sky), and a held torch shouldn't light the
+    // sky up either.
+    int headSky = 15;
+    {
+        Level* level = mc->level;
+        Mob* p = mc->cameraTargetPlayer;
+        const int px = Mth::floor(p->x), pz = Mth::floor(p->z);
+        const int ey = Mth::floor(p->y), fy = Mth::floor(p->y - p->heightOffset + 0.1f);
+        headSky = 0;
+        static const int off[5][2] = { {0,0}, {1,0}, {-1,0}, {0,1}, {0,-1} };
+        for (int i = 0; i < 5; i++) {
+            int s = level->getBrightness(LightLayer::Sky, px + off[i][0], ey, pz + off[i][1]);
+            if (s > headSky) headSky = s;
+        }
+        int s = level->getBrightness(LightLayer::Sky, px, fy, pz);
+        if (s > headSky) headSky = s;
+        if (headSky > 15) headSky = 15;
+        if (!level->dimension->hasCeiling) {
+            const float c = level->dimension->skyCurve[headSky];
+            brr = c + (1 - c) * 0.15f;   // never quite black from this alone
+        }
+    }
+#endif
 
 	int _vdClamped = mc->options.viewDistance & 7; if (_vdClamped > 3) _vdClamped = 3;
 	float whiteness = (3 - _vdClamped) / 3.0f;
@@ -842,12 +868,24 @@ void GameRenderer::tick(int nTick, int maxTick) {
         Mob* p = mc->cameraTargetPlayer;
         float target = 0;
         if (!level->dimension->hasCeiling && !(mc->options.isFlying && mc->player->noPhysics)) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+            // gradual with the sky light reaching the head: none under trees
+            // or overhangs (light 8+), full black deep in caves (light 0)
+            (void) p;
+            target = (8 - headSky) / 8.0f;
+            if (target < 0) target = 0;
+#else
             int px = Mth::floor(p->x), pz = Mth::floor(p->z);
             int eyeY = Mth::floor(p->y + p->heightOffset * 0.5f);
             if (eyeY < level->getHeightmap(px, pz) - 4 && !level->isSkyLit(px, eyeY, pz))
                 target = 1;
+#endif
         }
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+        caveDark += (target - caveDark) * 0.06f;
+#else
         caveDark += (target - caveDark) * 0.15f;
+#endif
         if (std::abs(target - caveDark) < 0.001f) caveDark = target;
     }
 
@@ -888,9 +926,9 @@ void GameRenderer::setupClearColor(float a) {
     }
 
     if (player->isUnderLiquid(Material::water)) {
-        fr = 0.02f;
-        fg = 0.02f;
-        fb = 0.2f;
+        fr = 0.03f;
+        fg = 0.12f;
+        fb = 0.35f;
     } else if (player->isUnderLiquid(Material::lava)) {
         fr = 0.6f;
         fg = 0.1f;
@@ -1056,6 +1094,24 @@ static void weatherQuads(Tesselator& t, float x, float y0, float y1, float z, fl
 	t.vertex(x, y0, z - w); t.vertex(x, y0, z + w); t.vertex(x, y1, z + w); t.vertex(x, y1, z - w);
 }
 
+// Where rain and snow stop in a column: the top of the highest block that
+// blocks movement, or liquid. (The heightmap is the top light-blocking block,
+// which stairs, slabs, glass, fences and so on aren't, so weather fell
+// straight through them.)
+static float weatherTop(Level* level, int x, int z) {
+	for (int y = Level::DEPTH - 1; y >= 0; --y) {
+		const int id = level->getTile(x, y, z);
+		if (id <= 0) continue;
+		Tile* tile = Tile::tiles[id];
+		if (!tile) continue;
+		const Material* m = tile->material;
+		if (!m->blocksMotion() && !m->isLiquid()) continue;
+		if (tile == Tile::stoneSlabHalf && !(level->getData(x, y, z) & 8)) return y + 0.5f;
+		return (float)(y + 1);
+	}
+	return 0;
+}
+
 void GameRenderer::renderWeather(float a)
 {
 	Level* level = mc->level;
@@ -1085,9 +1141,9 @@ void GameRenderer::renderWeather(float a)
 			const int d2 = dx * dx + dz * dz;
 			if (d2 > R * R) continue;
 			const int x = px + dx, z = pz + dz;
-			const int top = level->getHeightmap(x, z);
-			const float y0 = (float)Mth::Max(top, py - R);
-			const float y1 = (float)Mth::Max(top, py + R);
+			const float top = weatherTop(level, x, z);
+			const float y0 = Mth::Max(top, (float)(py - R));
+			const float y1 = Mth::Max(top, (float)(py + R));
 			if (y1 <= y0) continue;
 			const unsigned int h = weatherHash(x, z);
 			const float fx = x + 0.15f + (h & 255) / 255.0f * 0.7f - camX;

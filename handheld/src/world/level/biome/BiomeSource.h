@@ -30,6 +30,8 @@ public:
 
     virtual Biome* getBiome(const ChunkPos& chunk);
     virtual Biome* getBiome(int x, int z);
+    // the temperature and rainfall (0-1) at a block, for grass and leaf colours
+    virtual void getClimate(int x, int z, float& temperature, float& downfall);
 
     //virtual float getTemperature(int x, int z);
 

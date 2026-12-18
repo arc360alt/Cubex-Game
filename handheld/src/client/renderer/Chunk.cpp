@@ -7,6 +7,10 @@
 #include "../../world/level/Region.h"
 #include "../../world/level/chunk/LevelChunk.h"
 #include "../../util/Mth.h"
+#include "gles.h"
+
+static const int LAYER_ALPHATEST = 1;   // (Tile::RENDERLAYER_ALPHATEST, protected there)
+#include <cstring>
 //#include "../../platform/time.h"
 
 /*static*/ int Chunk::updates = 0;
@@ -87,8 +91,139 @@ void Chunk::translateToPos()
 // Shared tessellation logic.
 // cpuOnly=true  → uses tArg (background thread tesselator), stores into _cpuMesh[], NO GL calls.
 // cpuOnly=false → uses t (global Tesselator::instance), uploads to GPU immediately (original path).
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+// Fold the block-light mesh's colours into the sky-light mesh: rgb becomes
+// (sky + block) / 2, alpha block's share of it. The geometry is the same in
+// both (only the light differs); if it somehow isn't, block light is left out.
+static void foldLight(std::vector<uint8_t>& sky, int skyCount, const std::vector<uint8_t>& blk, int blkCount)
+{
+	const bool same = skyCount == blkCount && sky.size() == blk.size();
+	for (int i = 0; i < skyCount; ++i) {
+		VERTEX* a = (VERTEX*)sky.data() + i;
+		unsigned char ca[4], cb[4] = { 0, 0, 0, 0 };
+		memcpy(ca, &a->color, 4);
+		if (same) memcpy(cb, &((const VERTEX*)blk.data() + i)->color, 4);
+		const int ma = ca[0] > ca[1] ? (ca[0] > ca[2] ? ca[0] : ca[2]) : (ca[1] > ca[2] ? ca[1] : ca[2]);
+		const int mb = cb[0] > cb[1] ? (cb[0] > cb[2] ? cb[0] : cb[2]) : (cb[1] > cb[2] ? cb[1] : cb[2]);
+		unsigned char out[4];
+		for (int c = 0; c < 3; ++c) out[c] = (unsigned char)((ca[c] + cb[c] + 1) / 2);
+		out[3] = (unsigned char)(ma + mb > 0 ? (mb * 255 + (ma + mb) / 2) / (ma + mb) : 0);
+		memcpy(&a->color, out, 4);
+	}
+}
+
+void Chunk::rebuildTwoPass(Tesselator& tArg, bool cpuOnly)
+{
+	updates++;
+	const int x0 = x, y0 = y, z0 = z;
+	const int x1 = x + xs, y1 = y + ys, z1 = z + zs;
+	bool newEmpty[NumLayers] = {true, true, true};
+	bool newAllEmpty = true;
+	LevelChunk::touchedSky = false;
+
+	const int r = 1;
+	Region region(level, x0 - r, y0 - r, z0 - r, x1 + r, y1 + r, z1 + r);
+	TileRenderer tileRenderer(&region);
+	tileRenderer.setTesselator(&tArg);
+	// held / dropped light sources, as extra block light (kept alive for
+	// the whole rebuild; the main thread may publish a newer one meanwhile)
+	std::shared_ptr<const DynLightField> dynKeep = Region::getDynField();
+	struct DynScope {
+		DynScope(const DynLightField* f) { Region::dynField = f; }
+		~DynScope() { Region::dynField = 0; }
+	} dynScope(dynKeep.get());
+
+	std::vector<uint8_t> mesh[NumLayers], blockMesh;
+	int count[NumLayers] = {0, 0, 0};
+	bool doRenderLayer[NumLayers] = {true, false, false};
+	for (int l = 0; l < NumLayers; l++) {
+		if (!doRenderLayer[l]) continue;
+		bool renderNextLayer = false, rendered = false, started = false;
+		int blockCount = 0;
+		for (int pass = 0; pass < 2; ++pass) {
+			Region::lightMode = pass == 0 ? 1 : 2;
+			started = false;
+			for (int yy = y0; yy < y1; yy++)
+			for (int zz = z0; zz < z1; zz++)
+			for (int xx = x0; xx < x1; xx++) {
+				const int tileId = region.getTile(xx, yy, zz);
+				if (tileId <= 0) continue;
+				if (!started) {
+					started = true;
+					tArg.begin();
+					tArg.offset((float)-originX, 0.0f, (float)-originZ);
+				}
+				Tile* tile = Tile::tiles[tileId];
+				const int renderLayer = tile->getRenderLayer();
+				if (tile == (Tile*)Tile::grass) {
+					// its sides' biome-coloured overlay goes in the alpha-test layer
+					if (l == LAYER_ALPHATEST) {
+						const bool did = tileRenderer.tesselateGrassOverlay(xx, yy, zz);
+						if (pass == 0) rendered |= did;
+					} else if (l < LAYER_ALPHATEST) {
+						renderNextLayer = true;
+						doRenderLayer[LAYER_ALPHATEST] = true;
+					}
+				}
+				if (renderLayer > l) {
+					renderNextLayer = true;
+					doRenderLayer[renderLayer] = true;
+				} else if (renderLayer == l) {
+					const bool did = tileRenderer.tesselateInWorld(tile, xx, yy, zz);
+					if (pass == 0) rendered |= did;
+				}
+			}
+			if (!started) break;
+			if (pass == 0) tArg.endToCPU(mesh[l], count[l]);
+			else tArg.endToCPU(blockMesh, blockCount);
+			tArg.offset(0, 0, 0);
+		}
+		Region::lightMode = 0;
+		if (started) foldLight(mesh[l], count[l], blockMesh, blockCount);
+		else { mesh[l].clear(); count[l] = 0; rendered = false; }
+		if (rendered) { newEmpty[l] = false; newAllEmpty = false; }
+		if (!renderNextLayer) break;
+	}
+
+	if (cpuOnly) {
+		for (int l = 0; l < NumLayers; ++l) {
+			_cpuMesh[l].swap(mesh[l]);
+			_cpuVertexCount[l] = count[l];
+			_cpuEmpty[l] = newEmpty[l];
+		}
+		_cpuAllEmpty = newAllEmpty;
+		_cpuSkyLit = LevelChunk::touchedSky;
+		_cpuCompiled = true;
+		return;
+	}
+#ifdef USE_VBO
+	for (int l = 0; l < NumLayers; ++l) {
+		renderChunk[l].vboId = vboBuffers[l];
+		renderChunk[l].vertexCount = count[l];
+		if (count[l] > 0) {
+			glBindBuffer2(GL_ARRAY_BUFFER, vboBuffers[l]);
+			glBufferData2(GL_ARRAY_BUFFER, (int)mesh[l].size(), mesh[l].data(), GL_STATIC_DRAW);
+		}
+		renderChunk[l].pos.x = (float)this->x;
+		renderChunk[l].pos.y = (float)this->y;
+		renderChunk[l].pos.z = (float)this->z;
+	}
+#endif
+	for (int l = 0; l < NumLayers; ++l)
+		empty[l] = newEmpty[l];
+	_empty = newAllEmpty;
+	skyLit = LevelChunk::touchedSky;
+	compiled = true;
+}
+#endif
+
 void Chunk::rebuildImpl(Tesselator& tArg, bool cpuOnly)
 {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+#ifdef USE_VBO
+	if (g_modernLighting) { rebuildTwoPass(tArg, cpuOnly); return; }
+#endif
+#endif
 	updates++;
 
 	int x0 = x;
@@ -144,6 +279,14 @@ void Chunk::rebuildImpl(Tesselator& tArg, bool cpuOnly)
 
 						Tile* tile = Tile::tiles[tileId];
 						int renderLayer = tile->getRenderLayer();
+						if (tile == (Tile*)Tile::grass) {
+							if (l == LAYER_ALPHATEST) {
+								rendered |= tileRenderer.tesselateGrassOverlay(x, y, z);
+							} else if (l < LAYER_ALPHATEST) {
+								renderNextLayer = true;
+								doRenderLayer[LAYER_ALPHATEST] = true;
+							}
+						}
 
 						if (renderLayer > l) {
 							renderNextLayer = true;

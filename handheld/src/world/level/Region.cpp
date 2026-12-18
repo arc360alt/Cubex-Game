@@ -3,6 +3,8 @@
 #include "material/Material.h"
 #include "tile/Tile.h"
 #include "Level.h"
+#include "LightLayer.h"
+#include "dimension/Dimension.h"
 
 Region::Region(Level* level, int x1, int y1, int z1, int x2, int y2, int z2) {
     this->level = level;
@@ -61,7 +63,26 @@ bool Region::isEmptyTile( int x, int y, int z )
 //    return chunks[xc][zc].getTileEntity(x & 15, y, z & 15);
 //}
 
+thread_local int Region::lightMode = 0;
+thread_local const DynLightField* Region::dynField = 0;
+
+#include <mutex>
+static std::mutex s_dynFieldMutex;
+static std::shared_ptr<const DynLightField> s_dynFieldShared;
+
+std::shared_ptr<const DynLightField> Region::getDynField() {
+    std::lock_guard<std::mutex> lock(s_dynFieldMutex);
+    return s_dynFieldShared;
+}
+
+void Region::setDynField(const std::shared_ptr<const DynLightField>& f) {
+    std::lock_guard<std::mutex> lock(s_dynFieldMutex);
+    s_dynFieldShared = f;
+}
+
 float Region::getBrightness(int x, int y, int z) {
+    if (lightMode == 1) return level->dimension->skyCurve[getRawBrightness(x, y, z)];
+    if (lightMode == 2) return level->dimension->blockCurve[getRawBrightness(x, y, z)];
     return level->dimension->brightnessRamp[getRawBrightness(x, y, z)];
 }
 
@@ -91,6 +112,8 @@ int Region::getRawBrightness(int x, int y, int z, bool propagate) {
     }
 
     if (y < 0) return 0;
+    if (y >= Level::DEPTH && lightMode != 0)
+        return lightMode == 1 ? Level::MAX_BRIGHTNESS : 0;
     if (y >= Level::DEPTH) {
         int br = Level::MAX_BRIGHTNESS - level->skyDarken;
         if (br < 0) br = 0;
@@ -100,6 +123,15 @@ int Region::getRawBrightness(int x, int y, int z, bool propagate) {
     int xc = (x >> 4) - xc1;
     int zc = (z >> 4) - zc1;
 
+    if (lightMode == 1) return chunks[xc][zc]->getBrightness(LightLayer::Sky, x & 15, y, z & 15);
+    if (lightMode == 2) {
+        int b = chunks[xc][zc]->getBrightness(LightLayer::Block, x & 15, y, z & 15);
+        if (dynField && b < 15) {
+            const int d = dynField->at(x, y, z);
+            if (d > b) b = d;
+        }
+        return b;
+    }
     return chunks[xc][zc]->getRawBrightness(x & 15, y, z & 15, level->skyDarken);
 }
 
@@ -129,6 +161,10 @@ bool Region::isSolidRenderTile(int x, int y, int z) {
     Tile* tile = Tile::tiles[getTile(x, y, z)];
     if (tile == NULL) return false;
     return tile->isSolidRender();
+}
+
+bool Region::getClimate( int x, int z, float& temperature, float& downfall ) {
+	return level->getClimate(x, z, temperature, downfall);
 }
 
 Biome* Region::getBiome( int x, int z ) {

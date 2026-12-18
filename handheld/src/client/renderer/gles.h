@@ -184,6 +184,16 @@
 
 void anGenBuffers(GLsizei n, GLuint* buffer);
 
+// PC lighting: the world is meshed with sky and block light kept apart (the
+// vertex colour holds their sum halved, its alpha the block light's share),
+// and the shader mixes them every frame: sky light by the time of day, block
+// light warm. True once the desktop shader is up; else the old baked look.
+extern bool g_modernLighting;
+void shaderSetTerrainLight(bool on);
+void shaderSetSkyLight(float r, float g, float b);
+// up to 8 lights: x, y, z relative to the camera, then light level
+void shaderSetDynamicLights(const float* rel, int count);
+
 // ── GLSL shader support ──────────────────────────────────────────────────
 // Now used on iOS (GLES2) AND desktop (macOS/Linux)
 #if defined(MACOS) || defined(LINUX) || (defined(__APPLE__) && !defined(MACOS))

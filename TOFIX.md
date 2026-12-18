@@ -1,5 +1,4 @@
 - Make passive mobs spawn more frequently to fix hunger problems < Increase more
-- Upgrade the lighting and visuals to make the game look better
 - No blaze sounds: the game doesn't have any, so blazes reuse the bow, hurt and explode sounds.
 - Empty spawner cage: the spawner is a plain cage with no spinning mob inside.
 - Fireballs don't light blocks: fire is still disabled in this engine.

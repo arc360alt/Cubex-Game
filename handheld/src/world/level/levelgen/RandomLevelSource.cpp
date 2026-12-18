@@ -484,7 +484,15 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 		villages->spawnVillagers(xo + 8, zo + 8);
 
 	//LOGI("Reading temp: 1\n");
-    float* temperatures = level->getBiomeSource()->getTemperatureBlock(/*NULL,*/ xo + 8, zo + 8, 16, 16);
+    // Copied: the biome source hands back its one shared buffer, and placing
+    // snow below can make the level generate a neighbouring chunk, which
+    // refills that buffer with the other chunk's temperatures - whole
+    // 16x16 squares of a snowy biome then came out with no snow.
+    float temperatures[16 * 16];
+    {
+        const float* shared = level->getBiomeSource()->getTemperatureBlock(/*NULL,*/ xo + 8, zo + 8, 16, 16);
+        for (int i = 0; i < 16 * 16; i++) temperatures[i] = shared[i];
+    }
     for (int x = xo + 8; x < xo + 8 + 16; x++)
         for (int z = zo + 8; z < zo + 8 + 16; z++) {
             int xp = x - (xo + 8);

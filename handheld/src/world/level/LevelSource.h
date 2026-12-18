@@ -31,6 +31,8 @@ public:
 
     //virtual BiomeSource* getBiomeSource() = 0;
 	virtual Biome* getBiome(int x, int z) = 0;
+	// temperature and rainfall at a block (false if there's none to be had)
+	virtual bool getClimate(int x, int z, float& temperature, float& downfall) { return false; }
 };
 
 #endif /*NET_MINECRAFT_WORLD_LEVEL__LevelSource_H__*/

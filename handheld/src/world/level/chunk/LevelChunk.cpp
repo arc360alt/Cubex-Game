@@ -553,9 +553,24 @@ bool LevelChunk::isSkyLit( int x, int y, int z )
 	return y >= (heightmap[z << 4 | x] & 0xff);
 }
 
+// (the level only draws and ticks tile entities in its own list)
+static void addToLevelList(Level* level, TileEntity* te) {
+	if (!level || !te || te->isRemoved()) return;
+	for (unsigned int i = 0; i < level->tileEntities.size(); ++i)
+		if (level->tileEntities[i] == te) return;
+	for (unsigned int i = 0; i < level->pendingTileEntities.size(); ++i)
+		if (level->pendingTileEntities[i] == te) return;
+	level->tileEntities.push_back(te);
+}
+
 void LevelChunk::load()
 {
 	loaded = true;
+	// Tile entities read in while the chunk wasn't marked loaded never made
+	// it into the level's list, so chests were invisible after rejoining
+	// until opened (as Java: a chunk's tile entities join the level here).
+	for (TEMap::iterator it = tileEntities.begin(); it != tileEntities.end(); ++it)
+		addToLevelList(level, it->second);
 	/*        level->tileEntityList.addAll(tileEntities.values());
 	for (int i = 0; i < entityBlocks.length; i++) {
 	level->addEntities(entityBlocks[i]);
@@ -702,9 +717,10 @@ void LevelChunk::addTileEntity(TileEntity* te) {
 	int yy = te->y;
 	int zz = te->z - zt;
 	setTileEntity(xx, yy, zz, te);
-	if (loaded) {
-		level->tileEntities.push_back(te);
-	}
+	// in the level's list either way (load() skips ones already there), if
+	// the chunk took it (not when the block there isn't a tile entity one)
+	TEMap::iterator it = tileEntities.find(TilePos(xx, yy, zz));
+	if (it != tileEntities.end() && it->second == te) addToLevelList(level, te);
 }
 
 void LevelChunk::setTileEntity(int x, int y, int z, TileEntity* tileEntity)

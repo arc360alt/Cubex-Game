@@ -373,7 +373,7 @@ void Level::tickTiles() {
 		// Snow settles and water freezes where it's snowing (Java)
 		if (rainLevel > 0.5f && random.nextInt(16) == 0) {
 			const int x = xo + random.nextInt(16), z = zo + random.nextInt(16);
-			const int y = getHeightmap(x, z);
+			const int y = getPrecipitationTop(x, z);
 			if (y > 0 && y < DEPTH && isSnowyAt(x, z)) {
 				const int below = getTile(x, y - 1, z);
 				if (getTile(x, y, z) == 0 && below != Tile::topSnow->id && below != Tile::ice->id
@@ -914,6 +914,12 @@ int Level::getHeightmap(int x, int z) {
 BiomeSource* Level::getBiomeSource() {
 	return dimension->biomeSource;
 }
+bool Level::getClimate( int x, int z, float& temperature, float& downfall ) {
+	if (!dimension || !dimension->biomeSource) return false;
+	dimension->biomeSource->getClimate(x, z, temperature, downfall);
+	return true;
+}
+
 Biome* Level::getBiome( int x, int z ) {
 	return dimension->biomeSource->getBiome(x, z);
 }
@@ -960,7 +966,37 @@ void Level::setBrightness(const LightLayer& layer, int x, int y, int z, int brig
     }
 }
 
+float Level::getSkyLightFactor(float a) {
+    float br = Mth::cos(getTimeOfDay(a) * Mth::PI * 2) * 2.0f + 0.5f;
+    if (br < 0.0f) br = 0.0f;
+    if (br > 1.0f) br = 1.0f;
+    float f = 0.15f + 0.85f * br;
+    f *= (1 - getRainLevel(a) * 0.25f) * (1 - getThunderLevel(a) * 0.25f);
+    if (lightningFlash > 0) {
+        float l = (lightningFlash - a) * 0.45f;
+        if (l > 1) l = 1;
+        if (l > 0) f = f + (1 - f) * l;
+    }
+    return f;
+}
+
+float (*Level::dynamicLightAt)(const Level* level, float x, float y, float z) = 0;
+
 float Level::getBrightness(int x, int y, int z) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+	// smooth through the day, the same curves the world is drawn with
+	{
+		const int s = getBrightness(LightLayer::Sky, x, y, z);
+		int b = getBrightness(LightLayer::Block, x, y, z);
+		if (dynamicLightAt) {
+			const int d = (int) dynamicLightAt(this, x + 0.5f, y + 0.5f, z + 0.5f);
+			if (d > b) b = d;
+		}
+		const float sv = dimension->hasCeiling ? 0.0f : dimension->skyCurve[s < 0 ? 0 : s > 15 ? 15 : s] * getSkyLightFactor(1);
+		const float bv = dimension->blockCurve[b < 0 ? 0 : b > 15 ? 15 : b];
+		return sv > bv ? sv : bv;
+	}
+#endif
 	return dimension->brightnessRamp[getRawBrightness(x, y, z)];
 }
 
@@ -1308,7 +1344,7 @@ Vec3 Level::getSkyColor(Entity* source, float a) {
     float br = Mth::cos(td * Mth::PI * 2) * 2.0f + 0.5f;
     if (br < 0.0f) br = 0.0f;
     if (br > 1.0f) br = 1.0f;
-    int skyColor = 0x3070ff;
+    int skyColor = 0x78a7ff;   // a soft sky blue (0x3070ff was harsh and dark)
     float r = ((skyColor >> 16) & 0xff) / 255.0f;
     float g = ((skyColor >> 8) & 0xff) / 255.0f;
     float b = ((skyColor) & 0xff) / 255.0f;
@@ -2499,8 +2535,21 @@ bool Level::isSnowyAt(int x, int z)
 bool Level::isRainingAt(int x, int y, int z)
 {
 	if (!hasWeather() || !isRaining()) return false;
-	if (y < getHeightmap(x, z)) return false;   // under cover
+	if (y < getPrecipitationTop(x, z)) return false;   // under cover
 	return !isSnowyAt(x, z);
+}
+
+int Level::getPrecipitationTop(int x, int z)
+{
+	if (!hasChunk(x >> 4, z >> 4)) return 0;
+	for (int y = DEPTH - 1; y >= 0; --y) {
+		const int id = getTile(x, y, z);
+		if (id <= 0) continue;
+		Tile* tile = Tile::tiles[id];
+		if (!tile) continue;
+		if (tile->material->blocksMotion() || tile->material->isLiquid()) return y + 1;
+	}
+	return 0;
 }
 
 void Level::setWeather(bool rain, bool thunder, int ticks)
@@ -2598,7 +2647,7 @@ void Level::tickWeather()
 				const int x = Mth::floor(p->x) + random.nextInt(96) - 48;
 				const int z = Mth::floor(p->z) + random.nextInt(96) - 48;
 				if (!hasChunkAt(x, 64, z)) continue;
-				const int y = getHeightmap(x, z);
+				const int y = getPrecipitationTop(x, z);
 				if (isRainingAt(x, y, z)) strikeLightning(x, y, z);
 			}
 		}

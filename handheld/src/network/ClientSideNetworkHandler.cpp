@@ -1103,6 +1103,7 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, SendInve
 	if ((packet->extra & SendInventoryPacket::ExtraDrop) != 0) return;
 
 	minecraft->player->inventory->replace(packet->items, packet->numItems);
+	if (packet->hasOffhandData) minecraft->player->offhand = packet->offhand;
 
 	// replace() calls clearInventory() which resets all hotbar links to LinkedSlot(i),
 	// meaning inventorySlot = i (< numLinkedSlots), which getLinked() treats as invalid.

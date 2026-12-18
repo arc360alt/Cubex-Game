@@ -27,7 +27,8 @@ TileRenderer::TileRenderer( LevelSource* level /* = NULL */ )
 	uvRotateTexture(false),
 	noCulling(false),
 	blsmooth(1),
-	applyAmbienceOcclusion(false)
+	applyAmbienceOcclusion(false),
+	grassOverlay(false)
 {
 }
 
@@ -64,7 +65,7 @@ bool TileRenderer::tesselateBlockInWorld( Tile* tt, int x, int y, int z, float r
 	float g11 = c11 * g;
 	float b11 = c11 * b;
 
-	if (tt == (Tile*)Tile::grass) {
+	if (tt == (Tile*)Tile::grass && !grassOverlay) {
 		r = g = b = 1.0f;
 	}
 
@@ -806,7 +807,7 @@ bool TileRenderer::tesselateBlockInWorldWithAmbienceOcclusion( Tile* tt, int pX,
 	llTrans0yZ = Tile::translucent[level->getTile(pX, pY - 1, pZ + 1)];
 	llTrans0yz = Tile::translucent[level->getTile(pX, pY - 1, pZ - 1)];
 
-	if (tt->tex == 3) tint0 = tint2 = tint3 = tint4 = tint5 = false;
+	if (tt->tex == 3 && !grassOverlay) tint0 = tint2 = tint3 = tint4 = tint5 = false;
 
 	int logAxis = TreeTile::AXIS_Y;
 	if (tt == Tile::treeTrunk && level) {
@@ -1806,6 +1807,7 @@ bool TileRenderer::tesselateRowInWorld( Tile* tt, int x, int y, int z ) {
 
 void TileRenderer::renderFaceDown( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) return;   // (the overlay is only on the sides)
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -1867,6 +1869,7 @@ void TileRenderer::renderFaceDown( Tile* tt, float x, float y, float z, int tex 
 
 void TileRenderer::renderFaceUp( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) return;   // (the overlay is only on the sides)
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -1928,6 +1931,7 @@ void TileRenderer::renderFaceUp( Tile* tt, float x, float y, float z, int tex )
 
 void TileRenderer::renderNorth( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) tex = GRASS_SIDE_OVERLAY;
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -1993,6 +1997,7 @@ void TileRenderer::renderNorth( Tile* tt, float x, float y, float z, int tex )
 
 void TileRenderer::renderSouth( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) tex = GRASS_SIDE_OVERLAY;
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -2059,6 +2064,7 @@ void TileRenderer::renderSouth( Tile* tt, float x, float y, float z, int tex )
 
 void TileRenderer::renderWest( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) tex = GRASS_SIDE_OVERLAY;
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -2125,6 +2131,7 @@ void TileRenderer::renderWest( Tile* tt, float x, float y, float z, int tex )
 
 void TileRenderer::renderEast( Tile* tt, float x, float y, float z, int tex )
 {
+	if (grassOverlay) tex = GRASS_SIDE_OVERLAY;
 	Tesselator& t = *_tess;
 
 	if (fixedTexture >= 0) tex = fixedTexture;
@@ -3156,6 +3163,20 @@ bool TileRenderer::tesselateDiodeInWorld(Tile* tt, int x, int y, int z)
 	tesselateTorch(tt, x + ox * back, y - 3 / 16.0f, z + oz * back, 0, 0);
 	fixedTexture = oldFixed;
 	return true;
+}
+
+bool TileRenderer::tesselateGrassOverlay(int x, int y, int z)
+{
+	Tile* tt = (Tile*)Tile::grass;
+	// under snow the sides stay as they are (as in Java)
+	if (level->getTile(x, y + 1, z) == Tile::topSnow->id || level->getTile(x, y + 1, z) == Tile::snow->id) return false;
+	const float e = 0.0015f;
+	tt->setShape(-e, 0, -e, 1 + e, 1, 1 + e);
+	grassOverlay = true;
+	const bool did = tesselateBlockInWorld(tt, x, y, z);
+	grassOverlay = false;
+	tt->setShape(0, 0, 0, 1, 1, 1);
+	return did;
 }
 
 // A piston (retracted: a block; out: shorter, with the inner face), or its

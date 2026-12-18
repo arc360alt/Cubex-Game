@@ -8,7 +8,7 @@ const char* OptionStrings::Multiplayer_ServerVisible   = "mp_server_visible_defa
 
 const char* OptionStrings::Graphics_Fancy              = "gfx_fancygraphics";
 const char* OptionStrings::Graphics_LowQuality         = "gfx_lowquality";
-const char* OptionStrings::Graphics_AmbientOcclusion   = "gfx_ao";
+const char* OptionStrings::Graphics_AmbientOcclusion   = "gfx_smoothlighting";
 const char* OptionStrings::Graphics_RenderDistance     = "gfx_renderdistance";
 const char* OptionStrings::Graphics_GuiScale           = "gfx_guiscale";
 const char* OptionStrings::Graphics_ViewBobbing        = "gfx_viewbobbing";

@@ -58,8 +58,7 @@ public:
 
         // Normal (oak) leaves tint per-biome, same as grass — everything
         // else (spruce/birch above) keeps its fixed color, matching vanilla.
-        Biome* biome = level->getBiome(x, z);
-        return biome ? biome->leafColor : FoliageColor::getDefaultColor();
+        return FoliageColor::foliageAt(level, x, z);
     }
 
     // Decay needs the chunks round a leaf in memory (the check looks 4-5

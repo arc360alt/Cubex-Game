@@ -68,6 +68,13 @@ Biome* BiomeSource::getBiome( const ChunkPos& chunk )
 
 Biome* BiomeSource::getBiome( int x, int z )
 {
+	float temperature, downfall;
+	getClimate(x, z, temperature, downfall);
+	return Biome::getBiome(temperature, downfall);
+}
+
+void BiomeSource::getClimate( int x, int z, float& temperatureOut, float& downfallOut )
+{
 	// Uses its own buffers instead of the shared temperatures/downfalls
 	// arrays: this is called from render threads (leaf colours) while chunk
 	// generation reads those shared arrays, and writing them from two threads
@@ -89,7 +96,8 @@ Biome* BiomeSource::getBiome( int x, int z )
 	if (downfall < 0) downfall = 0;
 	if (temperature > 1) temperature = 1;
 	if (downfall > 1) downfall = 1;
-	return Biome::getBiome(temperature, downfall);
+	temperatureOut = temperature;
+	downfallOut = downfall;
 }
 
 //float BiomeSource::getTemperature( int x, int z )
