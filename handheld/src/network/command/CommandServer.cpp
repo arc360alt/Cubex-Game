@@ -41,7 +41,7 @@ public:
 	:	super(level),
 		followEntityId(-1)
 	{
-		moveTo(128, 72, 128, 0, 90.0f);
+		moveTo(128, 72 + LEVEL_Y_OFFSET, 128, 0, 90.0f);
 	}
 
 	void follow(int entityId) {

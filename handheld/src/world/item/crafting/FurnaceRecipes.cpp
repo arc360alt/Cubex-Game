@@ -50,6 +50,10 @@ FurnaceRecipes::FurnaceRecipes()
 	addFurnaceRecipe(Tile::treeTrunk->id,   ItemInstance(Item::coal, 1, CoalItem::CHAR_COAL));
 	addFurnaceRecipe(Tile::netherrack->id,  ItemInstance(Item::netherbrick));
 	addFurnaceRecipe(Tile::ancientDebris->id, ItemInstance(Item::netheriteScrap));
+	addFurnaceRecipe(Tile::cobbledDeepslate->id, ItemInstance(Tile::deepslate));
+	addFurnaceRecipe(Tile::deepslateIronOre->id, ItemInstance(Item::ironIngot));
+	addFurnaceRecipe(Tile::deepslateGoldOre->id, ItemInstance(Item::goldIngot));
+	addFurnaceRecipe(Tile::deepslateDiamondOre->id, ItemInstance(Item::emerald));
 	/*
 		// special silk touch related recipes:
 		addFurnaceRecipe(Tile::coalOre->id, ItemInstance(Item::coal));

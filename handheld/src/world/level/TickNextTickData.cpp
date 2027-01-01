@@ -12,7 +12,7 @@ bool TickNextTickData::operator==(const TickNextTickData& t) const {
 }
 
 int TickNextTickData::hashCode() const {
-    return (((x * 128 * 1024) + (z * 128) + y) * 256) + tileId;
+    return (((x * 256 * 1024) + (z * 256) + y) * 256) + tileId;
 }
 
 TickNextTickData* TickNextTickData::setDelay(long l) {

@@ -9,6 +9,8 @@
 #include "../../../platform/input/Keyboard.h"
 #include "../../../platform/input/Mouse.h"
 #include "../../../world/level/Level.h"
+#include "../../../world/level/Region.h"
+#include "../../renderer/LevelRenderer.h"
 #include "../../../world/entity/player/Player.h"
 #include "../../../SharedConstants.h"
 #include "../../../util/StringUtils.h"
@@ -68,7 +70,7 @@ void ChatScreen::complete() {
 		std::vector<std::string> options;
 		if (completeBase.empty() && !word.empty() && word[0] == '/') {
 			static const char* COMMANDS[] = { "/help", "/list", "/op", "/deop", "/say", "/time", "/tp",
-				"/setspawn", "/gamemode", "/find", "/give", "/weather" };
+				"/setspawn", "/gamemode", "/find", "/give", "/weather", "/fullbright" };
 			for (unsigned i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i) options.push_back(COMMANDS[i]);
 		} else if (minecraft->level) {
 			for (unsigned i = 0; i < minecraft->level->players.size(); ++i)
@@ -108,7 +110,20 @@ void ChatScreen::sendMessage(bool close) {
 			message = message.substr(0, SharedConstants::MaxChatLength);
 
 		bool handledLocally = false;
-		if (minecraft->isOnline() && minecraft->raknetInstance->isServer() && !minecraft->isOnlineClient()) {
+		// /fullbright [on|off]: a client-side view setting, never sent
+		{
+			std::string lower = message;
+			for (size_t i = 0; i < lower.size(); ++i) if (lower[i] >= 'A' && lower[i] <= 'Z') lower[i] += 32;
+			if (lower == "/fullbright" || lower == "/fullbright on" || lower == "/fullbright off") {
+				const bool on = lower == "/fullbright on" ? true : lower == "/fullbright off" ? false : !Level::fullbright;
+				Level::fullbright = on;
+				Region::fullbright = on;
+				if (minecraft->levelRenderer) minecraft->levelRenderer->allChanged();   // re-mesh with it
+				minecraft->gui.addMessage(on ? "Fullbright on" : "Fullbright off");
+				handledLocally = true;
+			}
+		}
+		if (!handledLocally && minecraft->isOnline() && minecraft->raknetInstance->isServer() && !minecraft->isOnlineClient()) {
 			ServerSideNetworkHandler* serverHandler = dynamic_cast<ServerSideNetworkHandler*>(minecraft->netCallback);
 			if (serverHandler && minecraft->player) {
 				ChatPacket packet(message, false);

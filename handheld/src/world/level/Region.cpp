@@ -64,6 +64,7 @@ bool Region::isEmptyTile( int x, int y, int z )
 //}
 
 thread_local int Region::lightMode = 0;
+std::atomic<bool> Region::fullbright(false);
 thread_local const DynLightField* Region::dynField = 0;
 
 #include <mutex>
@@ -81,6 +82,7 @@ void Region::setDynField(const std::shared_ptr<const DynLightField>& f) {
 }
 
 float Region::getBrightness(int x, int y, int z) {
+    if (fullbright && lightMode != 1) return 1.0f;   // (block light maxed: the sky pass can stay as it is)
     if (lightMode == 1) return level->dimension->skyCurve[getRawBrightness(x, y, z)];
     if (lightMode == 2) return level->dimension->blockCurve[getRawBrightness(x, y, z)];
     return level->dimension->brightnessRamp[getRawBrightness(x, y, z)];

@@ -111,7 +111,7 @@ public:
     static thread_local bool touchedSky;
 	static const int ChunkBlockCount = CHUNK_BLOCK_COUNT;
 	static const int ChunkSize = ChunkBlockCount;
-	static const int UpdateMapBitShift = 4; // power of (LEVEL_HEIGHT / 8) == 16
+	static const int UpdateMapBitShift = 4; // 16-block sections
 
 	int blocksLength; // ? needed or not? (i.e. are all chunks the same size?)
 
@@ -121,8 +121,8 @@ public:
     DataLayer skyLight;
     DataLayer blockLight;
 
-	char heightmap[CHUNK_COLUMNS];
-	unsigned char updateMap[CHUNK_COLUMNS]; // marks regions within block columns that have been modified
+	unsigned short heightmap[CHUNK_COLUMNS];   // (up to LEVEL_HEIGHT, so not a byte)
+	unsigned short updateMap[CHUNK_COLUMNS]; // marks 16-block sections within block columns that have been modified (one bit each)
 	int minHeight;
 
 	const int x, z;
@@ -138,7 +138,7 @@ public:
 protected:
 	unsigned char* blocks;
 
-	static const int EntityBlocksArraySize = 128/16;
+	static const int EntityBlocksArraySize = LEVEL_HEIGHT/16;
 	std::vector<Entity*> entityBlocks[EntityBlocksArraySize];
 
     TEMap tileEntities;

@@ -138,6 +138,11 @@ public:
     // light (0-15) from held / dropped light sources at a spot; set by the
     // client, null on the server
     static float (*dynamicLightAt)(const Level* level, float x, float y, float z);
+    // /fullbright (client): full light, but only for drawing - game logic
+    // (mob spawning etc.) keeps the real light, since renderingFrame is only
+    // set while a frame is being drawn
+    static bool fullbright;
+    static bool renderingFrame;
     int getBrightness(const LightLayer& layer, int x, int y, int z);
     void setBrightness(const LightLayer& layer, int x, int y, int z, int brightness);
     void updateLightIfOtherThan(const LightLayer& layer, int x, int y, int z, int expected);

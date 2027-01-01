@@ -43,6 +43,7 @@ void ExperienceOrb::dropOreExperience(Level* level, int tileId, int x, int y, in
 {
 	if (!level || level->isClientSide) return;
 	int lo = 0, hi = 0;
+	tileId = Tile::oreBase(tileId);
 	if (tileId == Tile::coalOre->id) { lo = 0; hi = 2; }
 	else if (tileId == Tile::emeraldOre->id) { lo = 3; hi = 7; }
 	else if (tileId == Tile::lapisOre->id) { lo = 2; hi = 5; }

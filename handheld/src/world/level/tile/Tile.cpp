@@ -31,6 +31,7 @@
 #include "DragonEggTile.h"
 #include "RedstoneTiles.h"
 #include "AncientDebrisTile.h"
+#include "DeepslateTile.h"
 
 const int Tile::RENDERLAYER_OPAQUE          = 0;
 const int Tile::RENDERLAYER_ALPHATEST       = 1;
@@ -103,6 +104,15 @@ Tile* Tile::redStoneOre_lit = NULL;
 Tile* Tile::goldOre     = NULL;
 Tile* Tile::quartzOre   = NULL;
 Tile* Tile::ancientDebris = NULL;
+Tile* Tile::deepslate = NULL;
+Tile* Tile::cobbledDeepslate = NULL;
+Tile* Tile::deepslateCoalOre = NULL;
+Tile* Tile::deepslateIronOre = NULL;
+Tile* Tile::deepslateGoldOre = NULL;
+Tile* Tile::deepslateLapisOre = NULL;
+Tile* Tile::deepslateDiamondOre = NULL;
+Tile* Tile::deepslateRedStoneOre = NULL;
+Tile* Tile::deepslateRedStoneOre_lit = NULL;
 Tile* Tile::ironOre     = NULL;
 Tile* Tile::coalOre     = NULL;
 Tile* Tile::lapisOre    = NULL;
@@ -298,6 +308,21 @@ void Tile::initTiles() {
 	quartzOre = (new OreTile(153, 5 + 11 * 16))->init()->setDestroyTime(3.0f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("netherquartz");
 	// (its textures use the cake slots: there is no cake)
 	ancientDebris = (new AncientDebrisTile(214, 121, 122))->init()->setDestroyTime(30.0f)->setExplodeable(1200)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("ancientDebris");
+	// the deepslate depths (textures in the old placeholder slots)
+	deepslate        = (new DeepslateTile(180, 170, 173))->init()->setDestroyTime(3.0f)->setExplodeable(6)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("deepslate");
+	cobbledDeepslate = (new CobbledDeepslateTile(181, 187))->init()->setDestroyTime(3.5f)->setExplodeable(6)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("cobbledDeepslate");
+	deepslateCoalOre    = (new OreTile(182, 188, coalOre->id))->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("deepslateOreCoal");
+	deepslateIronOre    = (new OreTile(183, 189, ironOre->id))->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("deepslateOreIron");
+	deepslateGoldOre    = (new OreTile(184, 190, goldOre->id))->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("deepslateOreGold");
+	deepslateLapisOre   = (new OreTile(185, 191, lapisOre->id))->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Structures)->setDescriptionId("deepslateOreLapis");
+	deepslateDiamondOre = (new OreTile(186, 199, emeraldOre->id))->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Decorations)->setDescriptionId("deepslateOreDiamond");
+	{
+		RedStoneOreTile* off = new RedStoneOreTile(187, 200, false);
+		RedStoneOreTile* on  = new RedStoneOreTile(188, 200, true);
+		off->pairId = 188; on->pairId = 187;
+		deepslateRedStoneOre     = off->init()->setDestroyTime(4.5f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setCategory(ItemCategory::Mechanisms)->setDescriptionId("deepslateOreRedstone");
+		deepslateRedStoneOre_lit = on->init()->setDestroyTime(4.5f)->setLightEmission(10 / 16.0f)->setExplodeable(5)->setSoundType(SOUND_STONE)->setDescriptionId("deepslateOreRedstone");
+	}
 	invisible_bedrock = (new InvisibleTile(95, 0, Material::stone))->init()->setDestroyTime(-1)->setExplodeable(6000000)->setCategory(ItemCategory::Structures);//->setSoundType(SOUND_SILENT);
 	trapdoor = (new TrapDoorTile(96, Material::wood))->init()->setDestroyTime(3.0f)->setSoundType(SOUND_WOOD)->setCategory(ItemCategory::Structures)->setDescriptionId("trapdoor");//->sendTileData();
 
@@ -413,6 +438,28 @@ void Tile::teardownTiles() {
 			delete Tile::tiles[i];
 			Tile::tiles[i] = NULL;
 		}
+}
+
+int Tile::oreBase(int id) {
+	if (deepslateCoalOre && id == deepslateCoalOre->id) return coalOre->id;
+	if (deepslateIronOre && id == deepslateIronOre->id) return ironOre->id;
+	if (deepslateGoldOre && id == deepslateGoldOre->id) return goldOre->id;
+	if (deepslateLapisOre && id == deepslateLapisOre->id) return lapisOre->id;
+	if (deepslateDiamondOre && id == deepslateDiamondOre->id) return emeraldOre->id;
+	if (deepslateRedStoneOre && id == deepslateRedStoneOre->id) return redStoneOre->id;
+	if (deepslateRedStoneOre_lit && id == deepslateRedStoneOre_lit->id) return redStoneOre_lit->id;
+	return id;
+}
+
+int Tile::inDeepslate(int id) {
+	if (id == coalOre->id) return deepslateCoalOre->id;
+	if (id == ironOre->id) return deepslateIronOre->id;
+	if (id == goldOre->id) return deepslateGoldOre->id;
+	if (id == lapisOre->id) return deepslateLapisOre->id;
+	if (id == emeraldOre->id) return deepslateDiamondOre->id;
+	if (id == redStoneOre->id) return deepslateRedStoneOre->id;
+	if (id == gravel->id) return gravel->id;
+	return 0;   // (no dirt in the depths)
 }
 
 int Tile::transformToValidBlockId( int blockId ) {

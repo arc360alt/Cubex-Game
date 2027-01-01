@@ -119,7 +119,7 @@ public:
 		for (int x = 0; x < 16; x++)
 			for (int z = 0; z < 16; z++) {
 				const int wx = xOffs * 16 + x, wz = zOffs * 16 + z;
-				const int col = x << 11 | z << 7;
+				const int col = x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT;
 
 				// the island
 				float dx = (float)(wx - cx), dz = (float)(wz - cz);

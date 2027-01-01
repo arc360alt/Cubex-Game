@@ -135,6 +135,11 @@ extern int _t_keepPic;
 
 /*public*/
 void GameRenderer::render(float a) {
+	// (see Level::fullbright)
+	struct FrameFlag {
+		FrameFlag() { Level::renderingFrame = true; }
+		~FrameFlag() { Level::renderingFrame = false; }
+	} frameFlag;
 	TIMER_PUSH("mouse");
 	if (mc->player && mc->mouseGrabbed) {
         mc->mouseHandler.poll();
@@ -825,6 +830,7 @@ void GameRenderer::tick(int nTick, int maxTick) {
     float brr = mc->level->getBrightness(	Mth::floor(mc->cameraTargetPlayer->x),
 											Mth::floor(mc->cameraTargetPlayer->y),
 											Mth::floor(mc->cameraTargetPlayer->z));
+    if (Level::fullbright) brr = 1;
 #if defined(MACOS) || defined(LINUX) || defined(WIN32)
     // Sky light only, and the brightest of the blocks around the head: the
     // single block at eye level is solid when jumping into a low ceiling
@@ -845,7 +851,7 @@ void GameRenderer::tick(int nTick, int maxTick) {
         int s = level->getBrightness(LightLayer::Sky, px, fy, pz);
         if (s > headSky) headSky = s;
         if (headSky > 15) headSky = 15;
-        if (!level->dimension->hasCeiling) {
+        if (!level->dimension->hasCeiling && !Level::fullbright) {
             const float c = level->dimension->skyCurve[headSky];
             brr = c + (1 - c) * 0.15f;   // never quite black from this alone
         }
@@ -872,7 +878,7 @@ void GameRenderer::tick(int nTick, int maxTick) {
             // gradual with the sky light reaching the head: none under trees
             // or overhangs (light 8+), full black deep in caves (light 0)
             (void) p;
-            target = (8 - headSky) / 8.0f;
+            target = Level::fullbright ? 0 : (8 - headSky) / 8.0f;
             if (target < 0) target = 0;
 #else
             int px = Mth::floor(p->x), pz = Mth::floor(p->z);

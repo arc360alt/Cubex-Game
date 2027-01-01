@@ -817,8 +817,15 @@ void Gui::renderHunger() {
 static OffsetPosTranslator posTranslator;
 void Gui::onLevelGenerated() {
 	if (Level* level = minecraft->level) {
+#if defined(MACOS) || defined(LINUX) || defined(WIN32)
+		// Java-style: real X/Z, and Y as Java counts it (the world's bottom
+		// is -64, sea level 63, deepslate from 0 down)
+		(void) level;
+		posTranslator = OffsetPosTranslator(0.0f, (float)-LEVEL_Y_OFFSET, 0.0f);
+#else
 		Pos p = level->getSharedSpawnPos();
 		posTranslator = OffsetPosTranslator((float)-p.x, (float)-p.y, (float)-p.z);
+#endif
 	}
 }
 

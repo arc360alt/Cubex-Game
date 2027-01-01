@@ -31,7 +31,7 @@ namespace DimensionTravel
 		long best = -1;
 		for (int x = tx - R; x <= tx + R; ++x)
 			for (int z = tz - R; z <= tz + R; ++z)
-				for (int y = 1; y < 127; ++y) {
+				for (int y = 1; y < Level::DEPTH - 1; ++y) {
 					if (!isPortalAt(level, x, y, z) || isPortalAt(level, x, y - 1, z)) continue;
 					long d = (long)(x - tx) * (x - tx) + (long)(z - tz) * (z - tz);
 					if (best < 0 || d < best) { best = d; px = x; py = y; pz = z; }
@@ -47,7 +47,7 @@ namespace DimensionTravel
 		for (int x = tx - 8; x <= tx + 8; ++x)
 			for (int z = tz - 8; z <= tz + 8; ++z) {
 				// standing spot: solid ground with room for the portal above
-				int yTop = nether ? 110 : 120;
+				int yTop = nether ? 110 : Level::DEPTH - 8;
 				int yMin = nether ? NetherLevelSource::LAVA_LEVEL + 1 : 2;
 				for (int y = yTop; y >= yMin; --y) {
 					int below = level->getTile(x, y - 1, z);
@@ -67,7 +67,7 @@ namespace DimensionTravel
 			}
 		if (bestY < 0) {
 			// nowhere suitable: carve a room in place
-			bestY = nether ? 70 : std::max(level->getHeightmap(tx, tz), 64);
+			bestY = nether ? 70 : std::max(level->getHeightmap(tx, tz), (int)Level::SEA_LEVEL + 1);
 		}
 		PortalTile::buildPortal(level, bestX, bestY, bestZ, 0);
 		px = bestX; py = bestY; pz = bestZ;

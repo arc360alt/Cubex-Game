@@ -2,7 +2,7 @@
 
 LevelData::LevelData()
 :	xSpawn(128),
-	ySpawn(64),
+	ySpawn(128),
 	zSpawn(128),
 
 	seed(0),
@@ -27,7 +27,7 @@ LevelData::LevelData( const LevelSettings& settings, const std::string& levelNam
 	worldType(settings.getWorldType()),
 	levelName(levelName),
 	xSpawn(settings.getWorldType() == WorldType::Infinite ? 0 : 128),
-	ySpawn(64),
+	ySpawn(128),
 	zSpawn(settings.getWorldType() == WorldType::Infinite ? 0 : 128),
 	lastPlayed(0),
 	time(0),

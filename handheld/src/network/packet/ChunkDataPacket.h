@@ -33,20 +33,20 @@ public:
 		unsigned char* blockIds = chunk->getBlockData();
 		DataLayer& blockData = chunk->data;
 
-		const int setSize = LEVEL_HEIGHT / 8;
-		const int setShift = 4; // power of LEVEL_HEIGHT / 8
+		const int setSize = 16;   // blocks per section
+		const int setShift = 4;
 
 		chunkData.Reset();
 		for (int i = 0; i < CHUNK_COLUMNS; i++)
 		{
-			unsigned char updateBits = chunk->updateMap[i];
+			unsigned short updateBits = chunk->updateMap[i];
 			chunkData.Write(updateBits);
 
 			if (updateBits > 0)
 			{
-				int colDataPosition = (i % CHUNK_WIDTH) << 11 | (i / CHUNK_WIDTH) << 7;
+				int colDataPosition = (i % CHUNK_WIDTH) << CHUNK_X_SHIFT | (i / CHUNK_WIDTH) << CHUNK_Z_SHIFT;
 
-				for (int set = 0; set < 8; set++)
+				for (int set = 0; set < CHUNK_SECTIONS; set++)
 				{
 					if ((updateBits & (1 << set)) != 0) 
 					{

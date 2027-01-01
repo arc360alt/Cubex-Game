@@ -104,7 +104,7 @@ public:
 
             // Tell the renderer (via LevelListener) that this chunk's blocks exist now,
             // so it rebuilds the faces at the boundary with already-rendered neighbours.
-            level->setTilesDirty(x * 16, 0, z * 16, x * 16 + 15, 127, z * 16 + 15);
+            level->setTilesDirty(x * 16, 0, z * 16, x * 16 + 15, Level::DEPTH - 1, z * 16 + 15);
 
             if (chunks[key] != NULL && !chunks[key]->terrainPopulated && hasChunk(x + 1, z + 1) && hasChunk(x, z + 1) && hasChunk(x + 1, z)) postProcess(this, x, z);
             if (hasChunk(x - 1, z) && !getChunk(x - 1, z)->terrainPopulated && hasChunk(x - 1, z + 1) && hasChunk(x, z + 1) && hasChunk(x - 1, z)) postProcess(this, x - 1, z);

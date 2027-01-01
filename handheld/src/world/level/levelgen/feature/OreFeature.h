@@ -21,6 +21,7 @@ public:
     }
 
     bool place(Level* level, Random* random, int x, int y, int z) {
+        const int deepTile = Tile::inDeepslate(tile);
 
         float dir = random->nextFloat() * Mth::PI;
 
@@ -60,7 +61,9 @@ public:
                             for (int z2 = zt0; z2 <= zt1; z2++) {
                                 float zd = ((z2 + 0.5f) - zz) / (r / 2);
                                 if (xd * xd + yd * yd + zd * zd < 1) {
-                                    if (level->getTile(x2, y2, z2) == Tile::rock->id) level->setTileNoUpdate(x2, y2, z2, tile);
+                                    const int at = level->getTile(x2, y2, z2);
+                                    if (at == Tile::rock->id) level->setTileNoUpdate(x2, y2, z2, tile);
+                                    else if (at == Tile::deepslate->id && deepTile > 0) level->setTileNoUpdate(x2, y2, z2, deepTile);
                                 }
                             }
                         }

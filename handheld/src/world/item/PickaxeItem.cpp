@@ -24,6 +24,15 @@ PickaxeItem::PickaxeItem( int id, const Tier& tier ) :   super(id, 2, tier)
 	d.push_back(Tile::lapisBlock);
 	d.push_back(Tile::redStoneOre);
 	d.push_back(Tile::redStoneOre_lit);
+	d.push_back(Tile::deepslate);
+	d.push_back(Tile::cobbledDeepslate);
+	d.push_back(Tile::deepslateCoalOre);
+	d.push_back(Tile::deepslateIronOre);
+	d.push_back(Tile::deepslateGoldOre);
+	d.push_back(Tile::deepslateLapisOre);
+	d.push_back(Tile::deepslateDiamondOre);
+	d.push_back(Tile::deepslateRedStoneOre);
+	d.push_back(Tile::deepslateRedStoneOre_lit);
 	//d.push_back(Tile::rail);
 	//d.push_back(Tile::detectorRail);
 	//d.push_back(Tile::goldenRail);
@@ -34,6 +43,8 @@ PickaxeItem::PickaxeItem( int id, const Tier& tier ) :   super(id, 2, tier)
 bool PickaxeItem::canDestroySpecial( const Tile* tile ) const
 {
 	if (tile == Tile::obsidian || tile == Tile::ancientDebris) return tier.getLevel() >= 3;
+	// a deepslate ore needs what its normal ore does
+	if (Tile::oreBase(tile->id) != tile->id) tile = Tile::tiles[Tile::oreBase(tile->id)];
 	if (tile == Tile::emeraldBlock || tile == Tile::emeraldOre) return tier.getLevel() >= 2;
 	if (tile == Tile::goldBlock || tile == Tile::goldOre) return tier.getLevel() >= 2;
 	if (tile == Tile::ironBlock || tile == Tile::ironOre) return tier.getLevel() >= 1;

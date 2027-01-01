@@ -35,7 +35,7 @@ class StrongholdGenerator
 public:
 	static const int COUNT = 8;
 	static const int MIN_SPAWN_DISTANCE = 1500;
-	static const int START_FLOOR = 44;    // top of the first staircase
+	static const int START_FLOOR = 44 + LEVEL_Y_OFFSET;    // top of the first staircase
 	static const int MAX_RADIUS = 72;
 	static const int MAX_DEPTH = 16;
 	static const int MAX_PIECES = 60;
@@ -304,7 +304,7 @@ private:
 				unrotXZ(p.rot, x - p.ox, z - p.oz, d->sx, d->sz, lx, lz);
 				for (int ly = 0; ly < d->sy; ++ly) {
 					int y = p.oy + ly;
-					if (y < 1 || y > 126) continue;
+					if (y < 1 || y > Level::DEPTH - 2) continue;
 					int idx = d->cells[(ly * d->sz + lz) * d->sx + lx];
 					if (idx == 0) continue;
 					int id = pal[idx].id, data = pal[idx].data;

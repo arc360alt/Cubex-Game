@@ -59,6 +59,7 @@ public:
 	LevelChunk* getChunk(int xOffs, int zOffs) {
 		mutex.Lock();
 		unsigned char* blocks = new unsigned char[LevelChunk::ChunkBlockCount];
+		memset(blocks, 0, LevelChunk::ChunkBlockCount);   // (the nether is 128 tall; air above its roof)
 		LevelChunk* chunk = new LevelChunk(level, blocks, xOffs, zOffs);
 		prepareHeights(xOffs, zOffs, blocks);
 		buildSurfaces(xOffs, zOffs, blocks);
@@ -156,7 +157,7 @@ private:
 				float _s0a = (s2 - s0) * xStep, _s1a = (s3 - s1) * xStep;
 				for (int x = 0; x < CELL_W; x++) {
 					int yy = yc * CELL_H + y;
-					int offs = (x + xc * CELL_W) << 11 | (zc * CELL_W) << 7 | yy;
+					int offs = (x + xc * CELL_W) << CHUNK_X_SHIFT | (zc * CELL_W) << CHUNK_Z_SHIFT | yy;
 					float zStep = 1.0f / CELL_W;
 					float val = _s0, vala = (_s1 - _s0) * zStep;
 					for (int z = 0; z < CELL_W; z++) {
@@ -164,7 +165,7 @@ private:
 						if (yy < LAVA_LEVEL) tileId = Tile::calmLava->id;
 						if (val > 0) tileId = Tile::netherrack->id;
 						blocks[offs] = (unsigned char)tileId;
-						offs += 1 << 7;
+						offs += 1 << CHUNK_Z_SHIFT;
 						val += vala;
 					}
 					_s0 += _s0a;
@@ -219,7 +220,7 @@ private:
 		// bedrock at both height limits
 		for (int x = 0; x < 16; x++)
 		for (int z = 0; z < 16; z++) {
-			int col = x << 11 | z << 7;
+			int col = x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT;
 			for (int y = 0; y < 128; y++) {
 				if (y <= rnd.nextInt(5) || y >= 127 - rnd.nextInt(5))
 					blocks[col | y] = (unsigned char)Tile::unbreakable->id;
@@ -249,7 +250,7 @@ private:
 		const int rack = Tile::netherrack->id;
 		for (int j = 0; j < size; ++j) {
 			if (x >= 0 && x < 16 && z >= 0 && z < 16 && y > 0 && y < 127) {
-				int o = x << 11 | z << 7 | y;
+				int o = x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT | y;
 				if (blocks[o] == rack) blocks[o] = (unsigned char)ore;
 			}
 			switch (rnd.nextInt(6)) {
@@ -267,7 +268,7 @@ private:
 			int size = minSize + rnd.nextInt(sizeRange);
 			for (int j = 0; j < size; ++j) {
 				if (x >= 0 && x < 16 && z >= 0 && z < 16 && y > 0 && y < 127) {
-					int o = x << 11 | z << 7 | y;
+					int o = x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT | y;
 					if (blocks[o] == rack) blocks[o] = (unsigned char)ore;
 				}
 				switch (rnd.nextInt(6)) {

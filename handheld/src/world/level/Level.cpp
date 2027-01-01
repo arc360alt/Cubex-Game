@@ -356,13 +356,13 @@ void Level::tickTiles() {
         //}
 
 		TIMER_POP_PUSH("tickTiles");
-        for (int i = 0; i < 20; i++) { //@todo: CHUNK_TILE_TICK_COUNT
+        for (int i = 0; i < 20 * DEPTH / 128; i++) { // (same rate per block as the old 128-tall world)
             uint32_t nextRand = (uint32_t)_randValue * 3u + (uint32_t)_addend;
             _randValue = (int)nextRand;
             int val = (int)(nextRand >> 2);
             int x = (val & 15);
             int z = ((val >> 8) & 15);
-            int y = ((val >> 16) & 127);
+            int y = ((val >> 16) & 255);
 
             int id = lc->getTile(x, y, z);
             if (Tile::shouldTick[id]) {
@@ -533,7 +533,7 @@ void Level::setInitialSpawn() {
 
     // Infinite worlds start at the center of the first chunk, not the corner.
     int xSpawn = levelData.isInfinite() ? 8 : CHUNK_CACHE_WIDTH * CHUNK_WIDTH / 2;
-    int ySpawn = 64;
+    int ySpawn = SEA_LEVEL + 1;
     int zSpawn = levelData.isInfinite() ? 8 : CHUNK_CACHE_WIDTH * CHUNK_DEPTH / 2;
     int tries = 0;
     const int MaxSpawnTries = 4096;
@@ -556,7 +556,7 @@ void Level::setInitialSpawn() {
 /*public*/
 void Level::validateSpawn() {
     if (levelData.getYSpawn() <= 0) {
-        levelData.setYSpawn(64);
+        levelData.setYSpawn(SEA_LEVEL + 1);
     }
     int xSpawn = levelData.getXSpawn();
     int zSpawn = levelData.getZSpawn();
@@ -577,7 +577,7 @@ void Level::validateSpawn() {
 }
 
 int Level::getTopTile(int x, int z) {
-    int y = 63;
+    int y = SEA_LEVEL;
     while (!isEmptyTile(x, y + 1, z)) {
         y++;
     }
@@ -585,7 +585,7 @@ int Level::getTopTile(int x, int z) {
 }
 
 int Level::getTopTileY(int x, int z) {
-    int y = 63;
+    int y = SEA_LEVEL;
     while (!isEmptyTile(x, y + 1, z)) {
         y++;
     }
@@ -982,7 +982,11 @@ float Level::getSkyLightFactor(float a) {
 
 float (*Level::dynamicLightAt)(const Level* level, float x, float y, float z) = 0;
 
+bool Level::fullbright = false;
+bool Level::renderingFrame = false;
+
 float Level::getBrightness(int x, int y, int z) {
+	if (fullbright && renderingFrame) return 1.0f;
 #if defined(MACOS) || defined(LINUX) || defined(WIN32)
 	// smooth through the day, the same curves the world is drawn with
 	{
@@ -1692,7 +1696,7 @@ void Level::tick(Entity* e, bool actual) {
     // For finite worlds, skip ticking entities in unloaded regions.
     // For infinite worlds, any chunk is generated on demand so this check
     // would falsely freeze the player when crossing into fresh territory.
-    if (actual && !levelData.isInfinite() && !hasChunksAt(xc - r, 0, zc - r, xc + r, 128, zc + r)) {
+    if (actual && !levelData.isInfinite() && !hasChunksAt(xc - r, 0, zc - r, xc + r, DEPTH, zc + r)) {
         return;
     }
 

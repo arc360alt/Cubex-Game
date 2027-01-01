@@ -610,8 +610,8 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChunkDat
 	//unsigned char* blockIds = chunk->getBlockData();
 	DataLayer& blockData = chunk->data;
 
-	const int setSize = LEVEL_HEIGHT / 8;
-	const int setShift = 4; // power of LEVEL_HEIGHT / 8
+	const int setSize = 16;   // blocks per section
+	const int setShift = 4;
 
 	bool recalcHeight = false;
 
@@ -624,7 +624,7 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChunkDat
 
 	for (int i = 0; i < CHUNK_COLUMNS; i++)
 	{
-		unsigned char updateBits = 0;
+		unsigned short updateBits = 0;
 		packet->chunkData.Read(updateBits);
 
 		if (updateBits > 0)
@@ -633,9 +633,9 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChunkDat
 
 			int colX = (i % CHUNK_WIDTH);
 			int colZ = (i / CHUNK_WIDTH);
-			int colDataPosition = colX << 11 | colZ << 7;
+			int colDataPosition = colX << CHUNK_X_SHIFT | colZ << CHUNK_Z_SHIFT;
 
-			for (int set = 0; set < 8; set++)
+			for (int set = 0; set < CHUNK_SECTIONS; set++)
 			{
 				if ((updateBits & (1 << set)) != 0) 
 				{
@@ -662,13 +662,10 @@ void ClientSideNetworkHandler::handle(const RakNet::RakNetGUID& source, ChunkDat
 					memcpy(&blockData.data[(colDataPosition + (set << setShift)) >> 1], readDataBuffer, setSize >> 1);
 				}
 
-				if (((1 << set) << setShift) < y0)
+				if ((updateBits & (1 << set)) != 0)
 				{
-					y0 = ((1 << set) << setShift);
-				}
-				if (((1 << set) << setShift) + (LEVEL_HEIGHT / 8) - 1 > y1)
-				{
-					y1 = ((1 << set) << setShift) + (LEVEL_HEIGHT / 8) - 1;
+					if ((set << setShift) < y0) y0 = set << setShift;
+					if ((set << setShift) + setSize - 1 > y1) y1 = (set << setShift) + setSize - 1;
 				}
 			}
 			if ((i % CHUNK_WIDTH) < x0)

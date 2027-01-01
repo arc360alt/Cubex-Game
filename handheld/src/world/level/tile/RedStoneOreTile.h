@@ -15,6 +15,9 @@ class RedStoneOreTile: public Tile
     bool lit;
 
 public:
+    // the other half of a lit/unlit pair (0: the normal redstone ore's)
+    int pairId;
+
 	RedStoneOreTile(int id, int tex, bool lit)
 	:	Tile(id, tex, Material::stone)
 	{
@@ -22,6 +25,7 @@ public:
             this->setTicking(true);
         }
         this->lit = lit;
+        this->pairId = 0;
     }
 
     int getTickDelay() {
@@ -45,14 +49,14 @@ public:
 
     /*private*/ void interact(Level* level, int x, int y, int z) {
         poofParticles(level, x, y, z);
-        if (id == Tile::redStoneOre->id) {
-            level->setTile(x, y, z, Tile::redStoneOre_lit->id);
+        if (!lit) {
+            level->setTile(x, y, z, pairId ? pairId : Tile::redStoneOre_lit->id);
         }
     }
 
     void tick(Level* level, int x, int y, int z, Random* random) {
-        if (id == Tile::redStoneOre_lit->id) {
-            level->setTile(x, y, z, Tile::redStoneOre->id);
+        if (lit) {
+            level->setTile(x, y, z, pairId ? pairId : Tile::redStoneOre->id);
         }
     }
 

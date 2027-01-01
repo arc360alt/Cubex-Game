@@ -239,7 +239,7 @@ LevelRenderer::LevelRenderer( Minecraft* mc)
 #endif
 	{
 		int maxW = MAX_RENDER_DIST / CHUNK_SIZE + 1;
-		numListsOrBuffers = maxW * maxW * (128/CHUNK_SIZE) * 3;
+		numListsOrBuffers = maxW * maxW * (LEVEL_HEIGHT/CHUNK_SIZE) * 3;
 	}
 	chunkBuffers = new GLuint[numListsOrBuffers];
 	glGenBuffers2(numListsOrBuffers, chunkBuffers);
@@ -381,7 +381,7 @@ void LevelRenderer::allChanged()
 	* if (Minecraft.FLYBY_MODE) { dist = 512 - CHUNK_SIZE * 2; }
 	*/
 	xChunks = (dist / LevelRenderer::CHUNK_SIZE) + 1;
-	yChunks = (128 /  LevelRenderer::CHUNK_SIZE);
+	yChunks = (LEVEL_HEIGHT /  LevelRenderer::CHUNK_SIZE);
 	zChunks = (dist / LevelRenderer::CHUNK_SIZE) + 1;
 	chunksLength = xChunks * yChunks * zChunks;
 	LOGI("chunksLength: %d. Distance: %d\n", chunksLength, dist);
@@ -1509,7 +1509,7 @@ void LevelRenderer::renderClouds( float alpha ) {
 	xo -= xOffs * 2048;
 	zo -= zOffs * 2048;
 
-	float yy = /*level.dimension.getCloudHeight()*/ 128 - yOffs + 0.33f;//mc->player->y + 1;
+	float yy = /*level.dimension.getCloudHeight()*/ (128 + LEVEL_Y_OFFSET) - yOffs + 0.33f;//mc->player->y + 1;
 	float uo = (float) (xo * scale);
 	float vo = (float) (zo * scale);
 	t.begin();

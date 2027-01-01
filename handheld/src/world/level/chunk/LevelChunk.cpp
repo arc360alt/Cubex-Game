@@ -53,8 +53,8 @@ void LevelChunk::init()
 	lastSaveHadEntities = false;
 	createdFromSave = false;
 	lastSaveTime = 0;
-	memset(heightmap, 0, 256);
-	memset(updateMap, 0, 256);
+	memset(heightmap, 0, sizeof(heightmap));
+	memset(updateMap, 0, sizeof(updateMap));
 }
 
 /*public*/
@@ -64,11 +64,11 @@ bool LevelChunk::setTileAndData(int x, int y, int z, int tile_, int data_) {
 
     int oldHeight = heightmap[z << 4 | x];
 
-    int old = blocks[x << 11 | z << 7 | y];
+    int old = blocks[x << 12 | z << 8 | y];
     if (old == tile && data.get(x, y, z) == data_) return false;
     int xOffs = xt + x;
     int zOffs = zt + z;
-    blocks[x << 11 | z << 7 | y] = (unsigned char) tile;
+    blocks[x << 12 | z << 8 | y] = (unsigned char) tile;
     if (old != 0) {
 		if (!level->isClientSide) {
 			Tile::tiles[old]->onRemove(level, xOffs, y, zOffs);
@@ -142,13 +142,13 @@ bool LevelChunk::setTileAndData(int x, int y, int z, int tile_, int data_) {
 bool LevelChunk::setTile(int x, int y, int z, int tile_) {
 
     int tile = tile_ & 0xff;
-    int oldHeight = heightmap[z << 4 | x] & 0xff;
+    int oldHeight = heightmap[z << 4 | x];
 
-    int old = blocks[x << 11 | z << 7 | y] & 0xff;
+    int old = blocks[x << 12 | z << 8 | y] & 0xff;
     if (old == tile_) return false;
     int xOffs = xt + x;
     int zOffs = zt + z;
-    blocks[x << 11 | z << 7 | y] = (unsigned char) (tile & 0xff);
+    blocks[x << 12 | z << 8 | y] = (unsigned char) (tile & 0xff);
     if (old != 0) {
         Tile::tiles[old]->onRemove(level, xOffs, y, zOffs);
     }
@@ -211,7 +211,7 @@ bool LevelChunk::setTile(int x, int y, int z, int tile_) {
 }
 
 void LevelChunk::setTileRaw(int x, int y, int z, int tile) {
-	blocks[x << 11 | z << 7 | y] = tile;
+	blocks[x << 12 | z << 8 | y] = tile;
 }
 
 /*public*/
@@ -225,10 +225,10 @@ void LevelChunk::recalcHeightmapOnly() {
     for (int x = 0; x < 16; x++)
         for (int z = 0; z < 16; z++) {
             int y = Level::DEPTH - 1;
-            int p = x << 11 | z << 7;
+            int p = x << 12 | z << 8;
             while (y > 0 && Tile::lightBlock[blocks[p + y - 1] & 0xff] == 0)
                 y--;
-            heightmap[z << 4 | x] = (char) y;
+            heightmap[z << 4 | x] = (unsigned short) y;
             if (y < min) min = y;
         }
 
@@ -242,10 +242,10 @@ void LevelChunk::recalcHeightmap() {
     for (int x = 0; x < 16; x++)
         for (int z = 0; z < 16; z++) {
             int y = Level::DEPTH - 1;
-            int p = x << 11 | z << 7;
+            int p = x << 12 | z << 8;
             while (y > 0 && Tile::lightBlock[blocks[p + y - 1] & 0xff] == 0)
                 y--;
-            heightmap[z << 4 | x] = (char) y;
+            heightmap[z << 4 | x] = (unsigned short) y;
             if (y < min) min = y;
 
             if (!level->dimension->hasCeiling) { 
@@ -274,11 +274,11 @@ void LevelChunk::recalcHeightmap() {
 
 /*private*/
 void LevelChunk::recalcHeight(int x, int yStart, int z) {
-    int yOld = heightmap[z << 4 | x] & 0xff;
+    int yOld = heightmap[z << 4 | x];
     int y = yOld;
     if (yStart > yOld) y = yStart;
 
-    int p = x << 11 | z << 7;
+    int p = x << 12 | z << 8;
     while (y > 0 && Tile::lightBlock[blocks[p + y - 1] & 0xff] == 0)
         y--;
     if (y == yOld) return;
@@ -286,7 +286,7 @@ void LevelChunk::recalcHeight(int x, int yStart, int z) {
     const int xOffs = xt + x;
     const int zOffs = zt + z;
     level->lightColumnChanged(xOffs, zOffs, y, yOld);
-    heightmap[z << 4 | x] = (char) y;
+    heightmap[z << 4 | x] = (unsigned short) y;
 
     if (y < minHeight) {
         minHeight = y;
@@ -294,7 +294,7 @@ void LevelChunk::recalcHeight(int x, int yStart, int z) {
         int min = Level::DEPTH - 1;
         for (int _x = 0; _x < 16; _x++)
             for (int _z = 0; _z < 16; _z++) {
-                if ((heightmap[_z << 4 | _x] & 0xff) < min) min = (heightmap[_z << 4 | _x] & 0xff);
+                if (heightmap[_z << 4 | _x] < min) min = heightmap[_z << 4 | _x];
             }
         this->minHeight = min;
     }
@@ -358,8 +358,8 @@ bool LevelChunk::shouldSave(bool force) {
 /*public*/
 void LevelChunk::setBlocks(unsigned char* newBlocks, int sub) { //@byte[]
 	LOGI("LevelChunk::setBlocks\n");
-	for (int i = 0; i < 128 * 16 * 4; i++) {
-        blocks[sub * 128 * 16 * 4 + i] = newBlocks[i];
+	for (int i = 0; i < LEVEL_HEIGHT * 16 * 4; i++) {
+        blocks[sub * LEVEL_HEIGHT * 16 * 4 + i] = newBlocks[i];
     }
 
     for (int x = sub * 4; x < sub * 4 + 4; x++) {
@@ -368,15 +368,15 @@ void LevelChunk::setBlocks(unsigned char* newBlocks, int sub) { //@byte[]
         }
     }
 
-    level->updateLight(LightLayer::Sky, xt + sub * 4, 0, zt, xt + sub * 4 + 4, 128, zt + 16);
-    level->updateLight(LightLayer::Block, xt + sub * 4, 0, zt, xt + sub * 4 + 4, 128, zt + 16);
+    level->updateLight(LightLayer::Sky, xt + sub * 4, 0, zt, xt + sub * 4 + 4, LEVEL_HEIGHT, zt + 16);
+    level->updateLight(LightLayer::Block, xt + sub * 4, 0, zt, xt + sub * 4 + 4, LEVEL_HEIGHT, zt + 16);
 
     //for (int x = sub * 4; x < sub * 4 + 4; x++) {
     //    for (int z = 0; z < 16; z++) {
     //        lightGaps(x, z);
     //    }
     //}
-    level->setTilesDirty(xt + sub * 4, 0, zt, xt + sub * 4 + 4, 128, zt);
+    level->setTilesDirty(xt + sub * 4, 0, zt, xt + sub * 4 + 4, LEVEL_HEIGHT, zt);
 }
 
 /*public*/
@@ -397,7 +397,7 @@ void LevelChunk::lightGap( int x, int z, int source )
 
 void LevelChunk::clearUpdateMap()
 {
-	memset(updateMap, 0x0, 256);
+	memset(updateMap, 0x0, sizeof(updateMap));
 	unsaved = false;
 }
 
@@ -414,7 +414,7 @@ bool LevelChunk::isAt( int x, int z )
 
 int LevelChunk::getHeightmap( int x, int z )
 {
-	return heightmap[z << 4 | x] & 0xff;
+	return heightmap[z << 4 | x];
 }
 
 void LevelChunk::recalcBlockLights()
@@ -435,7 +435,7 @@ void LevelChunk::lightLava()
 	for (int i = 0; i < SIZE; ++i) {
 		int emit = Tile::lightEmission[blocks[i]];
 		if (emit <= 0) continue;
-		int x = i >> 11, z = (i >> 7) & 15, y = i & 127;
+		int x = i >> 12, z = (i >> 8) & 15, y = i & 255;
 		if (blockLight.get(x, y, z) < emit) blockLight.set(x, y, z, emit);
 		queue.push_back(i);
 		hasLightEmitters = true;
@@ -443,7 +443,7 @@ void LevelChunk::lightLava()
 
 	for (size_t q = 0; q < queue.size(); ++q) {
 		int i = queue[q];
-		int x = i >> 11, z = (i >> 7) & 15, y = i & 127;
+		int x = i >> 12, z = (i >> 8) & 15, y = i & 255;
 		int light = blockLight.get(x, y, z);
 		if (light <= 1) continue;
 		for (int d = 0; d < 6; ++d) {
@@ -454,7 +454,7 @@ void LevelChunk::lightLava()
 				case 4: --nz; break; default: ++nz; break;
 			}
 			if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= Level::DEPTH) continue;
-			int n = nx << 11 | nz << 7 | ny;
+			int n = nx << 12 | nz << 8 | ny;
 			int block = Tile::lightBlock[blocks[n]];
 			if (block >= 15) continue;
 			int target = light - (block < 1 ? 1 : block);
@@ -479,7 +479,7 @@ void LevelChunk::lightGaps( int x, int z )
 
 int LevelChunk::getTile( int x, int y, int z )
 {
-	return blocks[x << 11 | z << 7 | y] & 0xff;
+	return blocks[x << 12 | z << 8 | y] & 0xff;
 }
 
 void LevelChunk::setData( int x, int y, int z, int val )
@@ -550,7 +550,7 @@ void LevelChunk::removeEntity( Entity* e, int yc )
 
 bool LevelChunk::isSkyLit( int x, int y, int z )
 {
-	return y >= (heightmap[z << 4 | x] & 0xff);
+	return y >= (heightmap[z << 4 | x]);
 }
 
 // (the level only draws and ticks tile entities in its own list)
@@ -760,7 +760,7 @@ int LevelChunk::getBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	int len = y1 - y0;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = x << 11 | z << 7 | y0;
+		int slot = x << 12 | z << 8 | y0;
 		memcpy(data + p, blocks + slot, len); //System.arraycopy(blocks, slot, data, p, len);
 		p += len;
 	}
@@ -768,7 +768,7 @@ int LevelChunk::getBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(data + p, this->data.data + slot, len); //System.arraycopy(this->data.data, slot, data, p, len);
 		p += len;
 	}
@@ -776,7 +776,7 @@ int LevelChunk::getBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	//len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(data + p, blockLight.data + slot, len); //System.arraycopy(blockLight.data, slot, data, p, len);
 		p += len;
 	}
@@ -784,7 +784,7 @@ int LevelChunk::getBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	//len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(data + p, skyLight.data + slot, len); //System.arraycopy(skyLight.data, slot, data, p, len);
 		p += len;
 	}
@@ -797,7 +797,7 @@ int LevelChunk::setBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	int len = y1 - y0;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = x << 11 | z << 7 | y0;
+		int slot = x << 12 | z << 8 | y0;
 		memcpy(blocks + slot, data + p, len); //System.arraycopy(data, p, blocks, slot, len);
 		p += len;
 	}
@@ -807,7 +807,7 @@ int LevelChunk::setBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(this->data.data + slot, data + p, len); //System.arraycopy(data, p, this->data.data, slot, len);
 		p += len;
 	}
@@ -815,7 +815,7 @@ int LevelChunk::setBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	//len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(blockLight.data + slot, data + p, len); //System.arraycopy(data, p, blockLight.data, slot, len);
 		p += len;
 	}
@@ -823,7 +823,7 @@ int LevelChunk::setBlocksAndData( unsigned char* data, int x0, int y0, int z0, i
 	//len = (y1 - y0) / 2;
 	for (int x = x0; x < x1; x++)
 	for (int z = z0; z < z1; z++) {
-		int slot = (x << 11 | z << 7 | y0) >> 1;
+		int slot = (x << 12 | z << 8 | y0) >> 1;
 		memcpy(skyLight.data + slot, data + p, len); //System.arraycopy(data, p, skyLight.data, slot, len);
 		p += len;
 	}

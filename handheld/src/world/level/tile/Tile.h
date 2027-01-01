@@ -228,6 +228,20 @@ public:
 	static Tile* portalTile;
 	static Tile* quartzOre;
 	static Tile* ancientDebris;
+	// the deepslate depths
+	static Tile* deepslate;
+	static Tile* cobbledDeepslate;
+	static Tile* deepslateCoalOre;
+	static Tile* deepslateIronOre;
+	static Tile* deepslateGoldOre;
+	static Tile* deepslateLapisOre;
+	static Tile* deepslateDiamondOre;
+	static Tile* deepslateRedStoneOre;
+	static Tile* deepslateRedStoneOre_lit;
+	// a deepslate ore's normal ore (anything else: itself)
+	static int oreBase(int id);
+	// what an ore vein of this block puts in deepslate (0: nothing)
+	static int inDeepslate(int id);
     static Tile* litPumpkin;
     static Tile* cake;
     static Tile* diode_off;

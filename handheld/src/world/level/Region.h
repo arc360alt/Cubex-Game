@@ -5,6 +5,7 @@
 
 #include "LevelSource.h"
 #include <memory>
+#include <atomic>
 #include <cstring>
 
 // Light from held / dropped light sources (PC), worked out on the main thread
@@ -55,6 +56,8 @@ public:
 	// (PC chunk meshing) 0 normal; 1 sky light only, as at noon; 2 block
 	// light only. Each mode meshes with its own Dimension light curve.
 	static thread_local int lightMode;
+	// /fullbright: chunks are meshed fully lit (read by the mesh threads)
+	static std::atomic<bool> fullbright;
 	// the dynamic light field a mesh is being built with (null: none)
 	static thread_local const DynLightField* dynField;
 	static std::shared_ptr<const DynLightField> getDynField();

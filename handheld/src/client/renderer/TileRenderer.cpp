@@ -2466,7 +2466,7 @@ void TileRenderer::renderGuiTile( Tile* tile, int data )
 }
 
 bool TileRenderer::tesselateThinFenceInWorld(ThinFenceTile* tt, int x, int y, int z) {
-	const int depth = 128;
+	const int depth = Level::DEPTH;
 	Tesselator& t = *_tess;
 
 	float br = tt->getBrightness(level, x, y, z);

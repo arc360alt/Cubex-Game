@@ -51,7 +51,7 @@ public:
 	static const int ROAD_RADIUS = 80;      // roads stay this close to the centre
 	static const int MAX_RADIUS = 112;      // nothing of a village is further away
 	static const int MAX_ROADS = 24;
-	static const int SEA_LEVEL_Y = 63;
+	static const int SEA_LEVEL_Y = 63 + LEVEL_Y_OFFSET;
 	static const int BUILDING_GAP = 3;      // free blocks kept between buildings
 
 	struct Box {
@@ -569,7 +569,7 @@ private:
 					covered = v.pieces[p].box.contains(x, z);
 				if (covered || rawWater(x, z)) continue;
 				int y = rawHeight(x, z);
-				if (y < 1 || y > 124) continue;
+				if (y < 1 || y > Level::DEPTH - 4) continue;
 				// fill cave openings under the road so it doesn't float
 				for (int yy = y - 1; yy > 0 && yy >= y - 12; --yy) {
 					int t = level->getTile(x, yy, z);
@@ -619,7 +619,7 @@ private:
 
 				for (int ly = 0; ly < d.sy; ++ly) {
 					int y = p.oy + ly;
-					if (y < 1 || y > 127) continue;
+					if (y < 1 || y > Level::DEPTH - 1) continue;
 					int c = d.cells[(ly * d.sz + lz) * d.sx + lx];
 					if (c == 255) continue;
 					int id = pal[c] & 0xff;
@@ -644,7 +644,7 @@ private:
 				}
 
 				// clear hillside left above the building
-				for (int y = p.oy + d.sy; y <= surface + 2 && y < 128; ++y)
+				for (int y = p.oy + d.sy; y <= surface + 2 && y < Level::DEPTH; ++y)
 					if (level->getTile(x, y, z) != 0) level->setTileNoUpdate(x, y, z, 0);
 			}
 	}

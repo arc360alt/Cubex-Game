@@ -15,8 +15,8 @@
 class LargeCaveFeature: public LargeFeature
 {
 protected:
-    void addRoom(int xOffs, int zOffs, unsigned char* blocks, float xRoom, float yRoom, float zRoom) {
-        addTunnel(xOffs, zOffs, blocks, xRoom, yRoom, zRoom, 1 + random.nextFloat() * 6, 0, 0, -1, -1, 0.5);
+    void addRoom(int xOffs, int zOffs, unsigned char* blocks, float xRoom, float yRoom, float zRoom, float scale = 1) {
+        addTunnel(xOffs, zOffs, blocks, xRoom, yRoom, zRoom, (1 + random.nextFloat() * 6) * scale, 0, 0, -1, -1, 0.5);
     }
 
     void addTunnel(int xOffs, int zOffs, unsigned char* blocks, float xCave, float yCave, float zCave, float thickness, float yRot, float xRot, int step, int dist, float yScale) {
@@ -98,7 +98,7 @@ protected:
             if (x1 > 16) x1 = 16;
 
             if (y0 < 1) y0 = 1;
-            if (y1 > 120) y1 = 120;
+            if (y1 > LEVEL_HEIGHT - 8) y1 = LEVEL_HEIGHT - 8;
 
             if (z0 < 0) z0 = 0;
             if (z1 > 16) z1 = 16;
@@ -107,7 +107,7 @@ protected:
             for (int xx = x0; !detectedWater && xx < x1; xx++) {
                 for (int zz = z0; !detectedWater && zz < z1; zz++) {
                     for (int yy = y1 + 1; !detectedWater && yy >= y0 - 1; yy--) {
-                        int p = (xx * 16 + zz) * 128 + yy;
+                        int p = (xx * 16 + zz) * LEVEL_HEIGHT + yy;
                         if (yy < 0 || yy >= Level::DEPTH) continue;
                         if (blocks[p] == Tile::water->id || blocks[p] == Tile::calmWater->id) {
                             detectedWater = true;
@@ -124,7 +124,7 @@ protected:
                 float xd = ((xx + xOffs * 16 + 0.5f) - xCave) / rad;
                 for (int zz = z0; zz < z1; zz++) {
                     float zd = ((zz + zOffs * 16 + 0.5f) - zCave) / rad;
-                    int p = (xx * 16 + zz) * 128 + y1;
+                    int p = (xx * 16 + zz) * LEVEL_HEIGHT + y1;
                     bool hasGrass = false;
                     if (xd * xd + zd * zd < 1) {
                         for (int yy = y1 - 1; yy >= y0; yy--) {
@@ -132,8 +132,9 @@ protected:
                             if (yd > -0.7 && xd * xd + yd * yd + zd * zd < 1) {
                                 int block = blocks[p];
                                 if (block == Tile::grass->id) hasGrass = true;
-                                if (block == Tile::rock->id || block == Tile::dirt->id || block == Tile::grass->id) {
-                                    if (yy < 10) {
+                                if (block == Tile::rock->id || block == Tile::dirt->id || block == Tile::grass->id
+                                    || block == Tile::deepslate->id) {
+                                    if (yy < 10) {   // (Java: lava below its y -54)
                                         blocks[p] = (unsigned char) Tile::lava->id;
                                     } else {
                                         blocks[p] = (unsigned char) 0;
@@ -156,7 +157,7 @@ protected:
 
         for (int cave = 0; cave < caves; cave++) {
             float xCave = (float)(x * 16 + random.nextInt(16));
-            float yCave = (float)(random.nextInt(random.nextInt(120) + 8));
+            float yCave = (float)(LEVEL_Y_OFFSET + random.nextInt(random.nextInt(120) + 8));
             float zCave = (float)(z * 16 + random.nextInt(16));
 
             int tunnels = 1;
@@ -172,6 +173,30 @@ protected:
                 float thickness = random.nextFloat() * 2 + random.nextFloat();
 
                 addTunnel(xOffs, zOffs, blocks, xCave, yCave, zCave, thickness, yRot, xRot, 0, 0, 1.0);
+            }
+        }
+
+        // The deepslate depths: cave systems start there more often, with
+        // much wider tunnels and bigger rooms (Java's big deep caves).
+        int deep = random.nextInt(random.nextInt(random.nextInt(24) + 1) + 1);
+        if (random.nextInt(7) != 0) deep = 0;
+        for (int cave = 0; cave < deep; cave++) {
+            float xCave = (float)(x * 16 + random.nextInt(16));
+            float yCave = (float)(12 + random.nextInt(LEVEL_Y_OFFSET + 8));
+            float zCave = (float)(z * 16 + random.nextInt(16));
+
+            int tunnels = 1;
+            if (random.nextInt(2) == 0) {
+                addRoom(xOffs, zOffs, blocks, xCave, yCave, zCave, 1.7f);
+                tunnels += random.nextInt(4);
+            }
+            for (int i = 0; i < tunnels; i++) {
+                float yRot = random.nextFloat() * Mth::PI * 2;
+                float xRot = ((random.nextFloat() - 0.5f) * 2) / 8;
+                float thickness = (random.nextFloat() * 2 + random.nextFloat()) * 1.8f + 1.0f;
+                // now and then a huge one
+                if (random.nextInt(5) == 0) thickness *= 1.6f;
+                addTunnel(xOffs, zOffs, blocks, xCave, yCave, zCave, thickness, yRot, xRot, 0, 0, 0.85f);
             }
         }
     }

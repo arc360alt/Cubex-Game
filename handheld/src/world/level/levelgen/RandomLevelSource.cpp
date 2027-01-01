@@ -14,6 +14,7 @@
 #include "../tile/HeavyTile.h"
 #include "../../../util/Random.h"
 #include <cstdint>
+#include <cstring>
 
 const float RandomLevelSource::SNOW_CUTOFF = 0.5f;
 const float RandomLevelSource::SNOW_SCALE = 0.3f;
@@ -72,7 +73,14 @@ RandomLevelSource::~RandomLevelSource() {
 void RandomLevelSource::prepareHeights(int xOffs, int zOffs, unsigned char* blocks, /*Biome*/void* biomes, float* temperatures) {
 	
 	int xChunks = 16 / CHUNK_WIDTH;
-    int waterHeight = Level::DEPTH - 64;
+    // (the terrain noise is still the old 128-tall world's; it's written
+    // LEVEL_Y_OFFSET higher and the layers under it are solid stone - the
+    // deepslate depths)
+    int waterHeight = 64;
+    memset(blocks, 0, LevelChunk::ChunkBlockCount);
+    for (int x = 0; x < 16; x++)
+        for (int z = 0; z < 16; z++)
+            memset(blocks + (x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT), Tile::rock->id, LEVEL_Y_OFFSET);
 
     int xSize = xChunks + 1;
     int ySize = 128 / CHUNK_HEIGHT + 1;
@@ -102,8 +110,8 @@ void RandomLevelSource::prepareHeights(int xOffs, int zOffs, unsigned char* bloc
                     float _s1a = (s3 - s1) * xStep;
 
                     for (int x = 0; x < CHUNK_WIDTH; x++) {
-                        int offs = (x + xc * CHUNK_WIDTH) << 11 | (0 + zc * CHUNK_WIDTH) << 7 | (yc * CHUNK_HEIGHT + y);
-                        int step = 1 << 7;
+                        int offs = (x + xc * CHUNK_WIDTH) << CHUNK_X_SHIFT | (0 + zc * CHUNK_WIDTH) << CHUNK_Z_SHIFT | (yc * CHUNK_HEIGHT + y + LEVEL_Y_OFFSET);
+                        int step = 1 << CHUNK_Z_SHIFT;
                         float zStep = 1 / (float) CHUNK_WIDTH;
 
                         float val = _s0;
@@ -143,7 +151,7 @@ void RandomLevelSource::prepareHeights(int xOffs, int zOffs, unsigned char* bloc
 }
 
 void RandomLevelSource::buildSurfaces(int xOffs, int zOffs, unsigned char* blocks, Biome** biomes) {
-    int waterHeight = Level::DEPTH - 64;
+    int waterHeight = 64 + LEVEL_Y_OFFSET;
 
     float s = 1 / 32.0f;
     perlinNoise2.getRegion(sandBuffer, (float)(xOffs * 16), (float)(zOffs * 16), 0, 16, 16, 1, s, s, 1);
@@ -163,8 +171,8 @@ void RandomLevelSource::buildSurfaces(int xOffs, int zOffs, unsigned char* block
 			char top = b->topMaterial;
             char material = b->material;
 
-            for (int y = 127; y >= 0; y--) {
-                int offs = (z * 16 + x) * 128 + y;
+            for (int y = LEVEL_HEIGHT - 1; y >= 0; y--) {
+                int offs = (z * 16 + x) * LEVEL_HEIGHT + y;
 
                 if (y <= 0 + random.nextInt(5)) {
                     blocks[offs] = (char) Tile::unbreakable->id;
@@ -271,9 +279,14 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
     //    MonsterRoomFeature().place(level, random, x, y, z);
     //}
 
+    // (y values below are ours; Java's y = ours - LEVEL_Y_OFFSET. The old
+    // world's stone is LEVEL_Y_OFFSET..LEVEL_Y_OFFSET+128, the deepslate
+    // depths under it. Ores in deepslate become the deepslate kind.)
+    const int Y0 = LEVEL_Y_OFFSET;
+
     for (int i = 0; i < 10; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16);
         ClayFeature feature(32);
 		feature.place(level, &random, x, y, z);
@@ -281,66 +294,93 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     for (int i = 0; i < 20; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16);
         OreFeature feature(Tile::dirt->id, 32);
 		feature.place(level, &random, x, y, z);
     }
 
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 14; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(128);
+        int y = random.nextInt(Y0 + 128);
         int z = zo + random.nextInt(16);
         OreFeature feature(Tile::gravel->id, 32);
 		feature.place(level, &random, x, y, z);
     }
 
+    // coal: the upper stone (Java: barely any below 0)
     for (int i = 0; i < 20; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16);
         OreFeature feature(Tile::coalOre->id, 16);
 		feature.place(level, &random, x, y, z);
     }
 
+    // iron: the old band, plus Java's deep one peaking around its y 16
     for (int i = 0; i < 20; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(64);
+        int y = Y0 + random.nextInt(64);
         int z = zo + random.nextInt(16);
         OreFeature feature(Tile::ironOre->id, 8);
 		feature.place(level, &random, x, y, z);
     }
+    for (int i = 0; i < 10; i++) {
+        int x = xo + random.nextInt(16);
+        int y = Y0 - 24 + random.nextInt(41) + random.nextInt(41);   // Java -24..56
+        int z = zo + random.nextInt(16);
+        OreFeature feature(Tile::ironOre->id, 9);
+		feature.place(level, &random, x, y, z);
+    }
 
-    for (int i = 0; i < 2; i++) {
+    // gold: Java -64..32, most around -16
+    for (int i = 0; i < 5; i++) {
+        int x = xo + random.nextInt(16);
+        int y = random.nextInt(49) + random.nextInt(49);
+        int z = zo + random.nextInt(16);
+        OreFeature feature(Tile::goldOre->id, 9);
+		feature.place(level, &random, x, y, z);
+    }
+
+    // redstone: Java -64..15, thickest at the bottom
+    for (int i = 0; i < 4; i++) {
+        int x = xo + random.nextInt(16);
+        int y = random.nextInt(Y0 + 16);
+        int z = zo + random.nextInt(16);
+        OreFeature feature(Tile::redStoneOre->id, 8);
+		feature.place(level, &random, x, y, z);
+    }
+    for (int i = 0; i < 5; i++) {
         int x = xo + random.nextInt(16);
         int y = random.nextInt(32);
         int z = zo + random.nextInt(16);
-        OreFeature feature(Tile::goldOre->id, 8);
+        OreFeature feature(Tile::redStoneOre->id, 8);
 		feature.place(level, &random, x, y, z);
     }
 
-    for (int i = 0; i < 8; i++) {
+    // diamond ("emeraldOre" here): Java -64..16, most near the bottom,
+    // several veins a chunk (it used to be one vein in a 16-block band)
+    for (int i = 0; i < 4; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(16);
-        int z = zo + random.nextInt(16);
-        OreFeature feature(Tile::redStoneOre->id, 7);
-		feature.place(level, &random, x, y, z);
-    }
-
-    for (int i = 0; i < 1; i++) {
-        int x = xo + random.nextInt(16);
-        int y = random.nextInt(16);
+        int y = random.nextInt(random.nextInt(Y0 + 16) + 8);
         int z = zo + random.nextInt(16);
         OreFeature feature(Tile::emeraldOre->id, 7);
 		feature.place(level, &random, x, y, z);
     }
 
-    // lapis ore
-    for (int i = 0; i < 1; i++) {
+    // lapis: Java -32..32 around 0, plus a scattered -64..64 spread
+    for (int i = 0; i < 2; i++) {
         int x = xo + random.nextInt(16);
-        int y = random.nextInt(16) + random.nextInt(16);
+        int y = Y0 - 32 + random.nextInt(33) + random.nextInt(33);
         int z = zo + random.nextInt(16);
-        OreFeature feature(Tile::lapisOre->id, 6);
+        OreFeature feature(Tile::lapisOre->id, 7);
+		feature.place(level, &random, x, y, z);
+    }
+    for (int i = 0; i < 2; i++) {
+        int x = xo + random.nextInt(16);
+        int y = random.nextInt(Y0 * 2);
+        int z = zo + random.nextInt(16);
+        OreFeature feature(Tile::lapisOre->id, 7);
 		feature.place(level, &random, x, y, z);
     }
 
@@ -381,7 +421,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     for (int i = 0; i < 2; i++) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
         FlowerFeature feature(Tile::flower->id);
 		feature.place(level, &random, x, y, z);
@@ -389,7 +429,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     if (random.nextInt(2) == 0) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
 		FlowerFeature feature(Tile::rose->id);
         feature.place(level, &random, x, y, z);
@@ -397,7 +437,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     if (random.nextInt(4) == 0) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
         FlowerFeature feature(Tile::mushroom1->id);
 		feature.place(level, &random, x, y, z);
@@ -405,7 +445,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     if (random.nextInt(8) == 0) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
         FlowerFeature feature(Tile::mushroom2->id);
 		feature.place(level, &random, x, y, z);
@@ -432,7 +472,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 	}*/
     for (int i = 0; i < 10; i++) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
         ReedsFeature feature;
 		feature.place(level, &random, x, y, z);
@@ -441,7 +481,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     //if (random.nextInt(32) == 0) {
     //    int x = xo + random.nextInt(16) + 8;
-    //    int y = random.nextInt(128);
+    //    int y = Y0 + random.nextInt(128);
     //    int z = zo + random.nextInt(16) + 8;
     //    PumpkinFeature().place(level, random, x, y, z);
     //}
@@ -451,7 +491,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     for (int i = 0; i < cacti; i++) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(128);
+        int y = Y0 + random.nextInt(128);
         int z = zo + random.nextInt(16) + 8;
         CactusFeature feature;
         //LOGI("Tried creating a cactus at %d, %d, %d\n", x, y, z);
@@ -460,7 +500,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     for (int i = 0; i < 50; i++) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(random.nextInt(120) + 8);
+        int y = random.nextInt(random.nextInt(120 + Y0) + 8);
         int z = zo + random.nextInt(16) + 8;
         SpringFeature feature(Tile::water->id);
 		feature.place(level, &random, x, y, z);
@@ -468,7 +508,7 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
 
     for (int i = 0; i < 20; i++) {
         int x = xo + random.nextInt(16) + 8;
-        int y = random.nextInt(random.nextInt(random.nextInt(112) + 8) + 8);
+        int y = random.nextInt(random.nextInt(random.nextInt(112 + Y0) + 8) + 8);
         int z = zo + random.nextInt(16) + 8;
         SpringFeature feature(Tile::lava->id);
 		feature.place(level, &random, x, y, z);
@@ -498,9 +538,9 @@ void RandomLevelSource::postProcess(ChunkSource* parent, int xt, int zt) {
             int xp = x - (xo + 8);
             int zp = z - (zo + 8); 
             int y = level->getTopSolidBlock(x, z);
-            float temp = temperatures[xp * 16 + zp] - (y - 64) / 64.0f * SNOW_SCALE;
+            float temp = temperatures[xp * 16 + zp] - (y - 64 - LEVEL_Y_OFFSET) / 64.0f * SNOW_SCALE;
             if (temp < SNOW_CUTOFF) {
-                if (y > 0 && y < 128 && level->isEmptyTile(x, y, z) && level->getMaterial(x, y - 1, z)->blocksMotion()) {
+                if (y > 0 && y < Level::DEPTH && level->isEmptyTile(x, y, z) && level->getMaterial(x, y - 1, z)->blocksMotion()) {
                     if (level->getMaterial(x, y - 1, z) != Material::ice) level->setTile(x, y, z, Tile::topSnow->id);
                 }
             }
@@ -529,6 +569,7 @@ bool RandomLevelSource::findNearestStructure(int kind, int x, int z, int maxDist
 void RandomLevelSource::sampleRawSurface(int cx, int cz, unsigned char* heights, unsigned char* water) {
 	_chunkMutex.Lock();
 	unsigned char* blocks = new unsigned char[LevelChunk::ChunkBlockCount];
+	memset(blocks, 0, LevelChunk::ChunkBlockCount);
 	// prepareHeights reads the biome source's temperature/downfall buffers,
 	// so fill them for this chunk exactly like getChunk() does
 	level->getBiomeSource()->getBiomeBlock(cx * 16, cz * 16, 16, 16);
@@ -538,8 +579,8 @@ void RandomLevelSource::sampleRawSurface(int cx, int cz, unsigned char* heights,
 		for (int z = 0; z < 16; z++) {
 			int h = 0;
 			unsigned char wet = 0;
-			for (int y = 127; y > 0; y--) {
-				int t = blocks[x << 11 | z << 7 | y];
+			for (int y = LEVEL_HEIGHT - 1; y > 0; y--) {
+				int t = blocks[x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT | y];
 				if (t == 0) continue;
 				h = y;
 				wet = (t == Tile::calmWater->id || t == Tile::ice->id) ? 1 : 0;
@@ -571,6 +612,7 @@ LevelChunk* RandomLevelSource::getChunk(int xOffs, int zOffs) {
     random.setSeed((long)(xOffs * 341872712l + zOffs * 132899541l)); //@fix
 
     unsigned char* blocks = new unsigned char[LevelChunk::ChunkBlockCount];
+    memset(blocks, 0, LevelChunk::ChunkBlockCount);
     LevelChunk* levelChunk = new LevelChunk(level, blocks, xOffs, zOffs);
 	chunkMap.insert(std::make_pair(hashedPos, levelChunk));
 
@@ -580,10 +622,26 @@ LevelChunk* RandomLevelSource::getChunk(int xOffs, int zOffs) {
     buildSurfaces(xOffs, zOffs, blocks, biomes);
 
 	caveFeature.apply(this, level, xOffs, zOffs, blocks, LevelChunk::ChunkBlockCount);
+	placeDeepslate(blocks);
     levelChunk->recalcHeightmap();
 	_chunkMutex.Unlock();
 
     return levelChunk;
+}
+
+// Deepslate (Java 1.18): all stone below Java's y 0 (ours 64) is deepslate,
+// and from there to Java's y 8 it thins out block by block.
+void RandomLevelSource::placeDeepslate(unsigned char* blocks) {
+	const int full = LEVEL_Y_OFFSET, top = LEVEL_Y_OFFSET + 8;
+	const int rock = Tile::rock->id, ds = Tile::deepslate->id;
+	for (int x = 0; x < 16; x++)
+		for (int z = 0; z < 16; z++) {
+			unsigned char* col = blocks + (x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT);
+			for (int y = 0; y < top; y++) {
+				if (col[y] != rock) continue;
+				if (y < full || random.nextInt(8) >= y - full) col[y] = (unsigned char) ds;
+			}
+		}
 }
 
 /*private*/
@@ -773,7 +831,7 @@ LevelChunk* PerformanceTestChunkSource::create(int x, int z)
 			{
 				for (int z = y & 1; z < 16; z += 2)
 				{
-					blocks[x << 11 | z << 7 | y] = 3;
+					blocks[x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT | y] = 3;
 				}
 			}
 		}
@@ -783,7 +841,7 @@ LevelChunk* PerformanceTestChunkSource::create(int x, int z)
 			{
 				for (int z = 0; z < 16; z += 2)
 				{
-					blocks[x << 11 | z << 7 | y] = 3;
+					blocks[x << CHUNK_X_SHIFT | z << CHUNK_Z_SHIFT | y] = 3;
 				}
 			}
 

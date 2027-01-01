@@ -16,12 +16,12 @@ namespace SharedConstants
 {
 	// 0.5.0 uses NPv8
 	// 0.6.0 uses NPv9
-    const int NetworkProtocolVersion = 10;
-	const int NetworkProtocolLowestSupportedVersion = 10;
+    const int NetworkProtocolVersion = 11;   // 11: 256-tall world
+	const int NetworkProtocolLowestSupportedVersion = 11;
 	const int GameProtocolVersion = 1;
 	const int GameProtocolLowestSupportedVersion = 1;
 
-	const int StorageVersion = 3;
+	const int StorageVersion = 4;   // 4: 256-tall world
 
 	const int MaxChatLength = 100;
     

@@ -34,6 +34,7 @@ class StrongholdGenerator;
 class RandomLevelSource: public ChunkSource
 {
     static const float SNOW_CUTOFF;
+    void placeDeepslate(unsigned char* blocks);
     static const float SNOW_SCALE;
 
 public:

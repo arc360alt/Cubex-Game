@@ -12,29 +12,34 @@
 class OreTile: public Tile
 {
 public:
-    OreTile(int id, int tex)
-	:	Tile(id, tex, Material::stone)
+    // baseId: the ore a deepslate ore drops and acts as (-1: itself)
+    OreTile(int id, int tex, int baseId = -1)
+	:	Tile(id, tex, Material::stone), baseId(baseId)
 	{
     }
 
     int getResource(int data, Random* random) {
-        if (id == Tile::coalOre->id) return Item::coal->id;
-        if (id == Tile::emeraldOre->id) return Item::emerald->id;
-        if (id == Tile::lapisOre->id) return Item::dye_powder->id;
-        if (Tile::quartzOre && id == Tile::quartzOre->id) return Item::netherQuartz->id;
-        return id;
+        const int b = base();
+        if (b == Tile::coalOre->id) return Item::coal->id;
+        if (b == Tile::emeraldOre->id) return Item::emerald->id;
+        if (b == Tile::lapisOre->id) return Item::dye_powder->id;
+        if (Tile::quartzOre && b == Tile::quartzOre->id) return Item::netherQuartz->id;
+        return id;   // (iron and gold drop the ore block itself)
     }
 
     int getResourceCount(Random* random) {
-        if (id == Tile::lapisOre->id) return 4 + random->nextInt(5);
+        if (base() == Tile::lapisOre->id) return 4 + random->nextInt(5);
         return 1;
     }
+
+    int base() const { return baseId >= 0 ? baseId : id; }
+    int baseId;
 
 protected:
     //@Override
     int getSpawnResourcesAuxValue(int data) {
         // lapis spawns blue dye
-        if (id == Tile::lapisOre->id) return DyePowderItem::BLUE;
+        if (base() == Tile::lapisOre->id) return DyePowderItem::BLUE;
         return 0;
     }
 };

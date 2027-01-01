@@ -81,7 +81,7 @@ public:
 		unsigned char* blocks = c->getBlockData();
 		unsigned char newTile = Tile::cloth->id;
 
-		for (int i = 0; i < 16*16*128; ++i) {
+		for (int i = 0; i < CHUNK_BLOCK_COUNT; ++i) {
 			unsigned char oldTile = blocks[i];
 			//Tile::cloth_00 to Tile::cloth_61
 			if (oldTile >= 101 && oldTile <= 115) {
@@ -101,7 +101,7 @@ public:
 		bool changed = false;
 		unsigned char* blocks = c->getBlockData();
 
-		for (int i = 0; i < 16*16*128; ++i) {
+		for (int i = 0; i < CHUNK_BLOCK_COUNT; ++i) {
 			unsigned char oldTile = blocks[i];
 			unsigned char newTile = Tile::transformToValidBlockId(oldTile);
 			if (oldTile != newTile) {
@@ -587,7 +587,7 @@ void ExternalFileLevelStorage::save(Level* level, LevelChunk* levelChunk)
 	chunkData.Write((const char*)levelChunk->skyLight.data, CHUNK_BLOCK_COUNT / 2);
 	chunkData.Write((const char*)levelChunk->blockLight.data, CHUNK_BLOCK_COUNT / 2);
 
-	chunkData.Write((const char*)levelChunk->updateMap, CHUNK_COLUMNS);
+	chunkData.Write((const char*)levelChunk->updateMap, sizeof(levelChunk->updateMap));
 
 	// Trailer: whether features/structures have been placed in this chunk.
 	// Chunks saved at the edge of the explored area may not be decorated yet.
@@ -642,6 +642,14 @@ LevelChunk* ExternalFileLevelStorage::load(Level* level, int x, int z)
 
 	chunkData->ResetReadPointer();
 
+	// a chunk from before the world was 256 tall: too small to be one of
+	// ours; dropped, so it generates again
+	if (chunkData->GetNumberOfBytesUsed() < (unsigned)(CHUNK_BLOCK_COUNT * 5 / 2 + (int)sizeof(unsigned short) * CHUNK_COLUMNS)) {
+		delete [] chunkData->GetData();
+		delete chunkData;
+		return NULL;
+	}
+
 	unsigned char* blockIds = new unsigned char[CHUNK_BLOCK_COUNT];
 	chunkData->Read((char*)blockIds, CHUNK_BLOCK_COUNT);
 
@@ -651,7 +659,7 @@ LevelChunk* ExternalFileLevelStorage::load(Level* level, int x, int z)
 		chunkData->Read((char*)levelChunk->skyLight.data, CHUNK_BLOCK_COUNT / 2);
 		chunkData->Read((char*)levelChunk->blockLight.data, CHUNK_BLOCK_COUNT / 2);
 	}
-	chunkData->Read((char*)levelChunk->updateMap, CHUNK_COLUMNS);
+	chunkData->Read((char*)levelChunk->updateMap, sizeof(levelChunk->updateMap));
 
 	// Older saves have no trailer: treat those chunks as decorated.
 	bool populated = true;
